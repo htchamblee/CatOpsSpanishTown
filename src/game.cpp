@@ -1,0 +1,379 @@
+// game.cpp - main loop, input mapping, dynamic mesh assembly and the debug overlay.
+#include "game.h"
+#include "text.h"
+
+#include <GLFW/glfw3.h>
+#include <glm/gtc/matrix_transform.hpp>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <stdexcept>
+
+namespace catops {
+
+namespace {
+const float PI = 3.14159265f;
+const glm::vec3 kSunDir = glm::normalize(glm::vec3(-0.45f, 0.78f, 0.42f));   // afternoon sun from the south-west
+const glm::vec3 kSky(0.62f, 0.76f, 0.9f);
+const float kFog = 0.0016f;
+const float kFixedStep = 1.0f / 120.0f;
+} // namespace
+
+void Game::onFramebufferResize(GLFWwindow* w, int, int) {
+    static_cast<Game*>(glfwGetWindowUserPointer(w))->renderer_.notifyResized();
+}
+void Game::onScroll(GLFWwindow* w, double, double dy) {
+    static_cast<Game*>(glfwGetWindowUserPointer(w))->input_.addScroll(dy);
+}
+
+void Game::say(const std::string& msg) {
+    message_ = msg;
+    messageTimer_ = 4.5f;
+    std::printf("[cat] %s\n", msg.c_str());
+}
+
+ToolContext Game::toolContext() {
+    return ToolContext{player_, effects_, world_, camera_.forward(), [this](const std::string& m) { say(m); }};
+}
+
+// ============================================================================
+int Game::run(const Options& opt) {
+    opt_ = opt;
+    if (!glfwInit()) throw std::runtime_error("glfwInit failed");
+    if (!glfwVulkanSupported()) throw std::runtime_error("GLFW reports no Vulkan loader/driver");
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+    GLFWmonitor* mon = opt.fullscreen ? glfwGetPrimaryMonitor() : nullptr;
+    window_ = glfwCreateWindow(opt.width, opt.height, "CatOps: Spanish Town", mon, nullptr);
+    if (!window_) throw std::runtime_error("glfwCreateWindow failed");
+    glfwSetWindowUserPointer(window_, this);
+    glfwSetFramebufferSizeCallback(window_, onFramebufferResize);
+    glfwSetScrollCallback(window_, onScroll);
+
+    world_.build();
+    renderer_.init(window_, opt.validation);
+    renderer_.uploadStatic(world_.staticVertices());
+    input_.init(window_);
+    glm::vec3 spawn = world_.spawnPoint();
+    float spawnYaw = world_.spawnYaw();
+    if (opt.customSpawn) {
+        spawn = {opt.spawnX, 0.0f, opt.spawnZ};
+        spawn.y = world_.supportHeight({spawn.x, spawn.z}, 0.1f, 0.5f);   // ground level, not rooftops
+        spawnYaw = glm::radians(opt.spawnYawDeg);
+    }
+    player_.reset(spawn, spawnYaw);
+    camera_.yaw = spawnYaw + PI;
+    say("N 8th Street, Spanish Town. Mom's out there somewhere. Stay feral.");
+
+    double last = glfwGetTime(), fpsTimer = 0.0;
+    long frames = 0, fpsFrames = 0;
+    while (!glfwWindowShouldClose(window_)) {
+        glfwPollEvents();
+        input_.update();
+        double now = glfwGetTime();
+        float realDt = float(now - last);
+        float dt = std::min(realDt, 0.1f);
+        last = now;
+        if (opt_.demo) dt = 1.0f / 60.0f;   // deterministic attract mode
+
+        // System keys
+        if (input_.pressed(GLFW_KEY_ESCAPE)) {
+            if (input_.captured()) input_.setCaptured(false);
+            else glfwSetWindowShouldClose(window_, GLFW_TRUE);
+        }
+        if (!input_.captured() && input_.mousePressed(GLFW_MOUSE_BUTTON_LEFT)) input_.setCaptured(true);
+        if (input_.pressed(GLFW_KEY_F1)) showOverlay_ = !showOverlay_;
+        if (input_.pressed(GLFW_KEY_F2)) camera_.overview = !camera_.overview;   // high "map" view of the block
+
+        // Fixed-step simulation keeps physics stable and frame-rate independent.
+        int steps = std::max(1, int(std::ceil(dt / kFixedStep)));
+        float h = dt / float(steps);
+        for (int i = 0; i < steps; ++i) update(h, i == 0);
+        render(dt);
+
+        ++frames;
+        ++fpsFrames;
+        fpsTimer += realDt;
+        if (fpsTimer >= 0.5) {
+            fps_ = float(fpsFrames / fpsTimer);
+            fpsFrames = 0;
+            fpsTimer = 0.0;
+        }
+        if (opt_.maxFrames > 0 && frames >= opt_.maxFrames) break;
+    }
+    renderer_.shutdown();
+    glfwDestroyWindow(window_);
+    glfwTerminate();
+    return 0;
+}
+
+// ============================================================================
+PlayerInput Game::gatherInput(bool first) {
+    PlayerInput in;
+    if (input_.down(GLFW_KEY_W)) in.move.y += 1.0f;
+    if (input_.down(GLFW_KEY_S)) in.move.y -= 1.0f;
+    if (input_.down(GLFW_KEY_D)) in.move.x += 1.0f;
+    if (input_.down(GLFW_KEY_A)) in.move.x -= 1.0f;
+    if (glm::length(in.move) > 1.0f) in.move = glm::normalize(in.move);
+    in.sprint = input_.down(GLFW_KEY_LEFT_SHIFT) || input_.down(GLFW_KEY_RIGHT_SHIFT);
+    in.crouchHeld = input_.down(GLFW_KEY_LEFT_CONTROL) || input_.down(GLFW_KEY_RIGHT_CONTROL);
+    in.crouchToggle = first && input_.pressed(GLFW_KEY_C);
+    in.jump = first && input_.pressed(GLFW_KEY_SPACE);
+    in.camForward = camera_.flatForward();
+    in.camRight = camera_.flatRight();
+    return in;
+}
+
+// Scripted attract mode: walks, sneaks, smokes, sprints, jumps and uses tools.
+void Game::demoScript(PlayerInput& in, bool first) {
+    float t = demoTime_;
+    in = PlayerInput{};
+    in.camForward = camera_.flatForward();
+    in.camRight = camera_.flatRight();
+    if (t < 2.5f) in.move.y = 1.0f;
+    else if (t < 4.5f) { in.move.y = 1.0f; in.crouchHeld = true; }
+    else if (t < 13.0f) { /* smoking */ }
+    else if (t < 15.5f) { in.move = {0.3f, 1.0f}; in.sprint = true; }
+    else if (t < 17.0f) in.move.y = 0.6f;
+    camera_.yaw += (t > 4.5f && t < 13.0f ? 0.25f : 0.0f) * kFixedStep;   // slow orbit while smoking
+
+    if (!first) return;
+    auto at = [&](int step, float when) { return demoStep_ == step && t >= when; };
+    ToolContext ctx = toolContext();
+    if (at(0, 5.0f)) { inventory_.smoke(ctx); ++demoStep_; }
+    else if (at(1, 14.5f)) { in.jump = true; ++demoStep_; }
+    else if (at(2, 16.0f)) { while (inventory_.current().id != ToolId::ToyMouse) inventory_.cycle(1); inventory_.useCurrent(ctx); ++demoStep_; }
+    else if (at(3, 17.0f)) { while (inventory_.current().id != ToolId::Grime) inventory_.cycle(1); ++demoStep_; inventory_.useCurrent(ctx); }
+    else if (at(4, 18.0f)) { inventory_.useCurrent(ctx); ++demoStep_; }   // soot
+    else if (at(5, 19.0f)) { while (inventory_.current().id != ToolId::Catnip) inventory_.cycle(1); inventory_.useCurrent(ctx); ++demoStep_; }
+}
+
+void Game::update(float dt, bool first) {
+    if (state_ != GameState::Playing) return;   // FUTURE(ADOPTION): AdoptionEscape / Cutscene states update here
+    time_ += dt;
+    if (opt_.demo) demoTime_ += dt;
+    if (first) camera_.look(input_.mouseDelta());
+
+    PlayerInput in = gatherInput(first);
+    if (opt_.demo) demoScript(in, first);
+
+    ToolContext ctx = toolContext();
+    if (first && !opt_.demo) {
+        if (input_.pressed(GLFW_KEY_Q)) inventory_.cycle(1);
+        if (input_.scroll() > 0.0f) inventory_.cycle(-1);
+        if (input_.scroll() < 0.0f) inventory_.cycle(1);
+        if (input_.pressed(GLFW_KEY_E)) inventory_.useCurrent(ctx);
+        if (input_.pressed(GLFW_KEY_F)) inventory_.smoke(ctx);
+    }
+
+    player_.update(dt, time_, in, world_);
+    inventory_.update(dt, ctx);
+    pendingLight_ |= player_.evLightUp;
+    pendingExhale_ |= player_.evExhale;
+    if (player_.evLanded && player_.evLandSpeed > 4.0f)
+        effects_.dustBurst(player_.pos, glm::vec3(0.6f, 0.56f, 0.48f));
+    effects_.update(dt, world_);
+
+    // Camera framing depends on what the cat is doing.
+    float dist = 1.9f;
+    if (player_.action == Action::Smoking) dist = 1.35f;
+    else if (player_.climbing) dist = 2.3f;
+    else if (player_.sprinting) dist = 2.4f;
+    else if (player_.crouching) dist = 1.55f;
+    glm::vec3 focus = player_.pose().pos + glm::vec3(0, player_.crouching ? 0.2f : 0.3f, 0);
+    // Under a car / low porch: keep the camera's focus below the ceiling so it can look along the gap.
+    float ceilY = world_.ceilingAbove({player_.pos.x, player_.pos.z}, 0.1f, player_.pos.y + 0.05f, player_.pos.y + 0.6f);
+    if (ceilY < player_.pos.y + 0.6f) focus.y = std::min(focus.y, player_.pos.y + (ceilY - player_.pos.y) * 0.5f);
+    camera_.update(dt, focus, dist, world_);
+
+    messageTimer_ = std::max(0.0f, messageTimer_ - dt);
+}
+
+// ============================================================================
+void Game::render(float frameDt) {
+    dynOpaque_.clear();
+    dynTransparent_.clear();
+    ui_.clear();
+
+    glm::mat4 view = camera_.view();
+    glm::vec3 camRight(view[0][0], view[1][0], view[2][0]);
+    glm::vec3 camUp(view[0][1], view[1][1], view[2][1]);
+
+    CatPose pose = player_.pose();
+    CatAttachments att = buildCatMesh(dynOpaque_, pose);
+    glm::vec3 catFwd(std::sin(player_.yaw), 0.0f, std::cos(player_.yaw));
+
+    // Scratching post prop materialises while in use (the cat travels light... ish).
+    if (player_.action == Action::Scratching) {
+        glm::vec3 b = player_.pos + catFwd * 0.3f;
+        dynOpaque_.aabb(b + glm::vec3(-0.14f, 0, -0.14f), b + glm::vec3(0.14f, 0.03f, 0.14f), hexColor(0x9A7A5A), MAT_WOOD);
+        dynOpaque_.cylinder(glm::translate(glm::mat4(1.0f), b + glm::vec3(0, 0.03f, 0)), 0.045f, 0.045f, 0.5f,
+                            hexColor(0xC8B48A), MAT_DIRT, 8);
+    }
+
+    // Smoke & ember
+    if (pose.cigarette) {
+        wispAccum_ += frameDt * 14.0f;
+        while (wispAccum_ >= 1.0f) { effects_.smokeWisp(att.cigTip); wispAccum_ -= 1.0f; }
+        glm::vec3 ember = glm::mix(glm::vec3(1.0f, 0.3f, 0.05f), glm::vec3(1.0f, 0.7f, 0.25f), pose.ember);
+        dynTransparent_.billboard(att.cigTip, camRight, camUp, 0.01f + 0.012f * pose.ember, glm::vec4(ember, 0.85f), MAT_GLOW);
+    }
+    if (pendingLight_) { effects_.lighterSpark(att.cigTip); pendingLight_ = false; }
+    if (pendingExhale_) { effects_.smokePuff(att.mouth, glm::normalize(catFwd + glm::vec3(0, 0.6f, 0))); pendingExhale_ = false; }
+    if (player_.buffs.catnip > 0.0f) {
+        sparkleAccum_ += frameDt * 20.0f;
+        while (sparkleAccum_ >= 1.0f) { effects_.sparkle(player_.pos, glm::vec3(0.6f, 1.0f, 0.3f)); sparkleAccum_ -= 1.0f; }
+    }
+
+    effects_.buildOpaque(dynOpaque_);
+
+    // Blob shadows (cheap stand-in for real shadow mapping; FUTURE: shadow maps).
+    {
+        float above = std::max(0.0f, pose.pos.y - player_.groundY);
+        float s = 0.22f * (1.0f - std::min(above, 2.0f) * 0.3f);
+        glm::vec3 c(pose.pos.x, player_.groundY + 0.012f, pose.pos.z);
+        dynTransparent_.billboard(c, {1, 0, 0}, {0, 0, 1}, s, {0, 0, 0, 0.5f}, MAT_SHADOW);
+        for (const ToyMouse& m : effects_.mice()) {
+            float g = world_.supportHeight({m.pos.x, m.pos.z}, 0.03f, m.pos.y + 0.01f);
+            dynTransparent_.billboard({m.pos.x, g + 0.012f, m.pos.z}, {1, 0, 0}, {0, 0, 1}, 0.06f, {0, 0, 0, 0.4f}, MAT_SHADOW);
+        }
+    }
+    effects_.buildTransparent(dynTransparent_, camera_.position(), camRight, camUp);
+    if (showOverlay_) buildOverlay(ui_);
+
+    FrameParams fp;
+    float aspect = renderer_.height() > 0 ? float(renderer_.width()) / float(renderer_.height()) : 16.0f / 9.0f;
+    fp.viewProj = camera_.projection(aspect) * view;
+    fp.camPos = camera_.position();
+    fp.sunDir = kSunDir;
+    fp.skyColor = kSky;
+    fp.fogDensity = kFog;
+    fp.time = time_;
+    fp.opaque = &dynOpaque_.verts;
+    fp.transparent = &dynTransparent_.verts;
+    fp.ui = &ui_.verts;
+    renderer_.drawFrame(fp);
+}
+
+// ============================================================================
+// Minimal debug overlay: position, adrenaline, tool, visibility state.
+// ============================================================================
+void Game::buildOverlay(MeshBuilder& ui) {
+    const float px = std::max(1.0f, std::round(float(renderer_.height()) / 720.0f * 2.0f));
+    const float lh = kTextLineHeight * px;
+    const glm::vec3 R(1, 0, 0), D(0, 1, 0);
+    const glm::vec4 white(0.95f, 0.95f, 0.92f, 1.0f), pink(1.0f, 0.55f, 0.75f, 1.0f), dim(0.7f, 0.75f, 0.8f, 1.0f),
+        yellow(1.0f, 0.85f, 0.35f, 1.0f);
+    char buf[256];
+    struct Line { std::string s; glm::vec4 c; };
+    std::vector<Line> lines;
+    const Player& p = player_;
+
+    std::snprintf(buf, sizeof buf, "CATOPS: SPANISH TOWN  //  N 8TH ST DEMO   %.0f FPS", fps_);
+    lines.push_back({buf, pink});
+    std::snprintf(buf, sizeof buf, "POS X %.2f  Y %.2f  Z %.2f   (%.0f M SOUTH OF SPANISH TOWN RD)", p.pos.x, p.pos.y, p.pos.z,
+                  std::max(0.0f, p.pos.z));
+    lines.push_back({buf, white});
+
+    std::string st;
+    if (p.climbing) st = "CLIMBING";
+    else if (p.action == Action::Smoking) st = "SMOKING";
+    else if (p.action == Action::Scratching) st = "SCRATCHING";
+    else if (p.action == Action::Picking) st = "PICKING LOCK";
+    else if (!p.grounded) st = "AIRBORNE";
+    else if (p.sprinting) st = "SPRINTING";
+    else if (p.crouching) st = glm::length(glm::vec2(p.vel.x, p.vel.z)) > 0.1f ? "SNEAKING" : "CROUCHED";
+    else st = glm::length(glm::vec2(p.vel.x, p.vel.z)) > 0.1f ? "WALKING" : "IDLE";
+    if (p.wallPress) st += " | AGAINST WALL";
+    if (p.vis.underCover) st += " | UNDER COVER";
+    if (p.vis.inTallGrass) st += " | TALL GRASS";
+    if (p.vis.inBush) st += " | IN BUSH";
+    lines.push_back({"STATE: " + st, white});
+
+    int bars = int(std::round(p.stats.adrenaline / 5.0f));
+    std::string bar(size_t(bars), '#');
+    bar += std::string(size_t(20 - bars), '.');
+    std::snprintf(buf, sizeof buf, "ADRENALINE %3.0f [%s]", p.stats.adrenaline, bar.c_str());
+    lines.push_back({buf, p.stats.adrenaline > 60.0f ? yellow : white});
+
+    std::string f;
+    if (p.vis.crouched) f += " CROUCH";
+    if (p.vis.inTallGrass) f += " GRASS";
+    if (p.vis.inBush) f += " BUSH";
+    if (p.vis.underCover) f += " COVER";
+    if (p.vis.inShade) f += " SHADE";
+    if (p.vis.inSun) f += " SUN";
+    if (p.vis.againstWall) f += " WALL";
+    std::snprintf(buf, sizeof buf, "VISIBILITY %.2f %-9s [%s ] CAMO %2.0f%%", p.vis.value, p.vis.label(), f.c_str(), p.vis.camo * 100.0f);
+    glm::vec4 vc = p.vis.value < 0.2f ? glm::vec4(0.5f, 1.0f, 0.6f, 1) : (p.vis.value < 0.45f ? glm::vec4(0.75f, 1.0f, 0.6f, 1) :
+                   (p.vis.value < 0.8f ? yellow : glm::vec4(1.0f, 0.5f, 0.4f, 1)));
+    lines.push_back({buf, vc});
+    std::snprintf(buf, sizeof buf, "NOISE %.2f   SPEED X%.2f   ATTACK X%.2f   STEALTH MOD X%.2f", p.noise, p.stats.speedMult,
+                  p.stats.attackMult, p.stats.stealthMod);
+    lines.push_back({buf, white});
+
+    const ToolSlot& cur = inventory_.current();
+    if (cur.count >= 0) std::snprintf(buf, sizeof buf, "TOOL: < %s X%d >", cur.name, cur.count);
+    else std::snprintf(buf, sizeof buf, "TOOL: < %s >", cur.name);
+    lines.push_back({buf, yellow});
+    std::string inv = "INV:";
+    for (const ToolSlot& s : inventory_.slots()) {
+        inv += " ";
+        inv += s.name;
+        if (s.count >= 0) inv += " " + std::to_string(s.count);
+        inv += " |";
+    }
+    inv.pop_back();
+    lines.push_back({inv, dim});
+
+    std::string buffs = "BUFFS:";
+    if (p.buffs.catnip > 0) { std::snprintf(buf, sizeof buf, " CATNIP %.0fS", p.buffs.catnip); buffs += buf; }
+    if (p.buffs.cool > 0) { std::snprintf(buf, sizeof buf, " COOL %.0fS", p.buffs.cool); buffs += buf; }
+    if (p.buffs.grime != Grime::None) { std::snprintf(buf, sizeof buf, " FUR %s %.0fS", grimeName(p.buffs.grime), p.buffs.grimeTime); buffs += buf; }
+    if (p.stats.storedAttackBonus > 0) { std::snprintf(buf, sizeof buf, " ATK BANK +%.2f", p.stats.storedAttackBonus); buffs += buf; }
+    if (buffs.size() == 6) buffs += " NONE";
+    lines.push_back({buffs, dim});
+
+    // Context prompts
+    std::string prompt;
+    if (cur.id == ToolId::Hairpin && world_.nearestDoor(p.pos, 1.3f)) prompt = "[E] PICK LOCK";
+    for (const Box& b : world_.boxes()) {
+        if (!(b.flags & COL_CLIMBABLE) || p.climbing) continue;
+        glm::vec2 q = glm::clamp(glm::vec2(p.pos.x, p.pos.z), glm::vec2(b.mn.x, b.mn.z), glm::vec2(b.mx.x, b.mx.z));
+        if (glm::length(q - glm::vec2(p.pos.x, p.pos.z)) < Player::kRadius + 0.1f && p.pos.y < b.mx.y) {
+            prompt += prompt.empty() ? "[SPACE] CLIMB TREE (FACE THE TRUNK)" : "   [SPACE] CLIMB TREE";
+            break;
+        }
+    }
+    if (p.climbing) prompt = "W/S CLIMB   A/D CIRCLE TRUNK   SPACE JUMP OFF";
+    if (!prompt.empty()) lines.push_back({prompt, pink});
+    if (messageTimer_ > 0.0f) lines.push_back({"> " + message_, glm::vec4(1.0f, 1.0f, 1.0f, std::min(1.0f, messageTimer_))});
+
+    // Panel + text
+    float w = 0.0f;
+    for (const Line& l : lines) w = std::max(w, textWidth(l.s, px));
+    float x0 = 10.0f, y0 = 10.0f, pad = 6.0f * px / 2.0f;
+    glm::vec4 panel(0.05f, 0.04f, 0.08f, 0.55f);
+    ui.quadUV({x0 - pad, y0 - pad, 0}, {x0 + w + pad, y0 - pad, 0}, {x0 + w + pad, y0 + lh * float(lines.size()) + pad, 0},
+              {x0 - pad, y0 + lh * float(lines.size()) + pad, 0}, {0, 0}, {1, 0}, {1, 1}, {0, 1}, panel, MAT_UNLIT);
+    float y = y0;
+    for (const Line& l : lines) {
+        drawText(ui, {x0, y, 0}, R, D, px, l.s, l.c, MAT_UNLIT);
+        y += lh;
+    }
+
+    // Controls footer
+    std::string help = "WASD MOVE  MOUSE LOOK  SHIFT SPRINT  CTRL/C SNEAK  SPACE JUMP/CLIMB  E USE  Q/WHEEL TOOL  F SMOKE  F1 HUD  F2 MAP CAM  ESC";
+    float hpx = std::max(1.0f, px - 1.0f);
+    float hw = textWidth(help, hpx);
+    float hy = float(renderer_.height()) - kTextLineHeight * hpx - 8.0f;
+    ui.quadUV({4, hy - 4, 0}, {hw + 14, hy - 4, 0}, {hw + 14, hy + 8 * hpx + 2, 0}, {4, hy + 8 * hpx + 2, 0}, {0, 0}, {1, 0},
+              {1, 1}, {0, 1}, panel, MAT_UNLIT);
+    drawText(ui, {10, hy, 0}, R, D, hpx, help, dim, MAT_UNLIT);
+    if (!input_.captured()) {
+        std::string m = "MOUSE RELEASED - CLICK TO RESUME, ESC AGAIN TO QUIT";
+        float mw = textWidth(m, px);
+        drawText(ui, {(float(renderer_.width()) - mw) * 0.5f, float(renderer_.height()) * 0.5f, 0}, R, D, px, m, yellow, MAT_UNLIT);
+    }
+}
+
+} // namespace catops

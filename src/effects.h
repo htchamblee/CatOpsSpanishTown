@@ -1,0 +1,58 @@
+// effects.h - particles (cigarette smoke, sparks, catnip sparkles, grime dust)
+// and the thrown toy-mouse projectiles.
+#pragma once
+
+#include "mesh.h"
+
+#include <glm/glm.hpp>
+#include <vector>
+
+namespace catops {
+
+class World;
+
+struct Particle {
+    glm::vec3 pos, vel;
+    float age = 0.0f, life = 1.0f;
+    float size0 = 0.02f, size1 = 0.1f;
+    glm::vec4 color{1.0f};
+    int mat = MAT_SMOKE;
+    float buoyancy = 0.0f;   // upward accel (smoke rises), negative = gravity
+    float drag = 1.0f;
+};
+
+struct ToyMouse {
+    glm::vec3 pos, vel;
+    float yaw = 0.0f, spin = 0.0f, age = 0.0f;
+    bool resting = false;
+};
+
+class Effects {
+public:
+    void emit(const Particle& p) { if (particles_.size() < 2000) particles_.push_back(p); }
+    void smokeWisp(const glm::vec3& at);
+    void smokePuff(const glm::vec3& at, const glm::vec3& dir);
+    void lighterSpark(const glm::vec3& at);
+    void sparkle(const glm::vec3& at, const glm::vec3& color);
+    void dustBurst(const glm::vec3& at, const glm::vec3& color);
+
+    void throwMouse(const glm::vec3& from, const glm::vec3& vel);
+    // Returns how many resting toy mice the cat picked back up.
+    int collectMice(const glm::vec3& catPos);
+
+    void update(float dt, const World& world);
+    void buildOpaque(MeshBuilder& mb) const;
+    void buildTransparent(MeshBuilder& mb, const glm::vec3& camPos, const glm::vec3& camRight,
+                          const glm::vec3& camUp) const;
+
+    size_t particleCount() const { return particles_.size(); }
+    const std::vector<ToyMouse>& mice() const { return mice_; }
+
+private:
+    std::vector<Particle> particles_;
+    std::vector<ToyMouse> mice_;
+    uint32_t seed_ = 12345u;
+    float rnd(float a, float b);
+};
+
+} // namespace catops
