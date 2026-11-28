@@ -69,12 +69,12 @@ Ubuntu/Debian equivalent, for reference: `sudo apt install build-essential cmake
 | **Mouse** | orbit camera |
 | **Shift** | sprint (louder, more visible, builds adrenaline) |
 | **Ctrl** (hold) / **C** (toggle) | sneak/crouch: slower, quieter, lower profile, fits under cars |
-| **Space** | jump. Jump into a fence, porch rail or car to clamber up. Press it while pushing into a tree trunk to climb. |
+| **Space** | jump. Pressed against a fence, porch edge or car, the cat clambers straight up onto it (up to about 1.15 m). Pressed against a tree trunk, she starts climbing. |
 | **E** | use the current tool |
 | **Q** / **mouse wheel** | cycle tools |
 | **F** | smoke a cigarette, whatever tool is selected |
 | **F1** | toggle debug overlay |
-| **F2** | toggle the high "map" camera for inspecting the block layout |
+| **F2** | cycle cameras: chase → high orbit → near top-down map of the whole block |
 | **Esc** | release the mouse. Click to recapture, press Esc again to quit. |
 
 While climbing, **W/S** moves up and down the trunk, **A/D** circles it, and **Space** kicks off. Climbing to the top puts you in the fork of the live oak, which is hidden inside the canopy.
@@ -83,11 +83,13 @@ While climbing, **W/S** moves up and down the trunk, **A/D** circles it, and **S
 
 ## Things to try
 
-- Spawn is on the east sidewalk near Spanish Town Rd. The yard next to you has a **pink flamingo flock**.
+- Spawn is on the east sidewalk of N 8th, just south of Spanish Town Rd. Turn around for the corner: the red **"N. Eighth / Spanish Town"** street sign, the stop sign, ONE WAY, the grey-blue corner house and the brick apartments at 742.
 - The **live oak** in the grass strip right in front of you is climbable. Face the trunk and press Space.
-- The **red sedan** at the curb: hold Ctrl and crawl underneath. Visibility drops to HIDDEN or CONCEALED.
+- **720 N 8th** (a few steps south) has the **pink flamingo flock**. There's another flock across the street.
+- **Parked cars** line the east curb (8th is one-way northbound). Hold Ctrl and crawl underneath one; visibility drops to CONCEALED.
 - **Porches and houses are raised on piers.** You can hop up onto a porch (or take the steps), or crawl underneath one. Some houses have open piers you can sneak between.
-- **Vacant lots** (west lot W-03 and east lot E-10) are full of tall grass. Sneak through it. W-03 has the developer's sign for "The Shoppes at Spanish Town".
+- The **overgrown gap** between 716 and the next house on the east side is full of tall grass. It also has the developer's sign for "The Shoppes at Spanish Town".
+- Explore the back: **Bungalow Ln** behind the west-side houses (with its own cottages), and the back yards between the 8th and 9th Street houses. Low fences and gaps let you through; tall privacy fences don't.
 - **Dirt/Soot/Ash:** soot makes you near-invisible against asphalt and shadows, ash matches the sidewalks, dirt matches fences and bark. Watch the CAMO % in the overlay.
 - **Hairpin:** walk up a porch to a front door and press E.
 - **F** to smoke.
@@ -168,22 +170,27 @@ Search the code for `FUTURE(` to find the hooks for later systems:
 | `FUTURE(STORY)` | `game.h`, `world.cpp` (mall developer's sign) |
 | `TODO(DAY/NIGHT)`, `TODO(TEXTURES)` | `world.frag`, `renderer.cpp` |
 
-## Map accuracy: assumptions to replace with real data
+## Map layout
 
-North 8th Street runs north–south through Spanish Town, the historic district bounded by State Capitol Dr, N 5th St, N 9th St and North St. The demo covers N 8th from **Spanish Town Road** (north end, z = 0) to **North Street** (south end, z ≈ 280 m). Coordinates are +x east, +z south, in metres.
+The block is traced from a Google Maps road map, the satellite view and Street View captures of N 8th St between Spanish Town Rd and North St. The images were measured at about 0.2 m per map pixel, cross-checked against car lengths, lot widths and I-110 lane widths. Every parcel is one row in the `kParcels` table at the top of `src/world.cpp`.
 
-Surveyed parcel data wasn't available when this was built, so these are approximations, all documented in `src/world.h`:
+Coordinates are +x east, +z south, in metres. N 8th's centreline is x = 0, Spanish Town Rd is z = 0 and North St is z = 177.
 
-- **Block length:** about 280 m, modelled as one continuous block. Any mid-block cross street or alley is omitted.
-- **Lots:** 10.5–15 m frontage (about 35–50 ft) and about 32 m (about 105 ft) deep, generated from a fixed seed. House types are shotgun, camelback shotgun and Craftsman bungalow, all raised on piers.
-- **Street section:** roadway about 9 m curb to curb with parking on both sides, then a 1.2 m grass strip and a 1.3 m sidewalk.
-- **Distant Capitol:** the Louisiana State Capitol tower on the western skyline is a silhouette at an approximate bearing and distance.
+| Feature | As modelled |
+|---|---|
+| Block length (Spanish Town Rd → North St) | about 177 m, with no cross street on 8th |
+| N 8th | 7 m curb to curb, one-way northbound, parking on the east side only, 1.6 m grass strip and 1.3 m sidewalk each side, utility poles and overhead lines on the west side |
+| West side | about 17 houses on 30–36 ft lots, backing onto **Bungalow Ln** (x ≈ −39), which has its own rear cottages (712A, 664, 634…). Lucilla Ln branches west off the lane. |
+| East side | 8th-facing houses back onto 9th-facing houses along a mid-block fence line at x ≈ 36. **N 9th St** (x ≈ 61) is one-way southbound. |
+| East of 9th | a wooded strip, then **I-110** with Spanish Town Rd and North St bridging over it |
+| Landmarks | grey-blue corner house and 2-storey brick apartments (742) at the NE corner; raised Craftsman bungalows (720, 716 with its terracotta roof); the red two-storey (663); the house under the big oaks (624); guest cottages and an art studio along North St |
+| Playable area | Bungalow Ln to the far sidewalk of N 9th, and Spanish Town Rd to North St |
 
-These would improve the layout most:
+Street numbers are used as labels where they were legible on the satellite view. Other parcels have ids: W-xx is west of 8th, E-xx east of 8th, N9-xx faces 9th, BL-x faces Bungalow Ln.
 
-1. A satellite or road-map screenshot of N 8th between Spanish Town Rd and North St, to check the block length and any cross streets or alleys.
-2. Lot lines and which lots hold which house type (shotgun, camelback, bungalow, vacant), ideally from EBR parish GIS parcel data.
-3. Notable real landmarks on that stretch worth modelling.
+House types (shotgun, camelback, bungalow, two-storey, cottage) and colours are approximations from the imagery. The street grid's slight skew (about 2.5°) is straightened.
+
+The Capitol tower on the western skyline is placed at an approximate bearing and distance.
 
 ## Story context (not implemented)
 

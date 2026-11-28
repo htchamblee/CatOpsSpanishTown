@@ -145,7 +145,9 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
                     break;
                 }
             }
-            if (!climbing && !blocked) {
+            // Space while pressed against something low enough (fence, porch edge, car) = clamber up.
+            bool mantled = !climbing && glm::length(wish) > 0.1f && tryMantle(glm::normalize(wish), world);
+            if (!climbing && !mantled && !blocked) {
                 vel.y = sprinting ? kSprintJump : kJump;
                 grounded = false;
                 wallPress = false;
@@ -264,23 +266,8 @@ void Player::moveAndCollide(float dt, const glm::vec2& wishIn, const World& worl
                 vel = glm::vec3(0.0f);
                 return;
             }
-            float top = b.mx.y;
-            if (top > pos.y + 0.05f && top <= pos.y + kMantle && glm::dot(wn, -c.normal) > 0.35f) {
-                glm::vec2 bmn(b.mn.x, b.mn.z), bmx(b.mx.x, b.mx.z);
-                float inset = std::min(kRadius, 0.5f * std::min(bmx.x - bmn.x, bmx.y - bmn.y));
-                glm::vec2 tgt = glm::clamp(c.point - c.normal * inset, bmn, bmx);
-                float headroom = world.ceilingAbove(tgt, kRadius * 0.8f, top + 0.01f, top + kCrouchH + 0.02f);
-                if (headroom >= top + kCrouchH) {
-                    glm::vec3 np(tgt.x, top, tgt.y);
-                    visualOffset_ += pos - np;
-                    pos = np;
-                    vel = glm::vec3(hv.x * 0.3f, 0.0f, hv.y * 0.3f);
-                    grounded = true;
-                    groundY = top;
-                    return;
-                }
-            }
         }
+        if (tryMantle(wn, world)) return;
     }
 
     // ---- Vertical ----
@@ -310,6 +297,27 @@ void Player::moveAndCollide(float dt, const glm::vec2& wishIn, const World& worl
     }
     pos.y = newY;
     if (pos.y < -5.0f) pos = world.spawnPoint();   // safety net
+}
+
+bool Player::tryMantle(const glm::vec2& wn, const World& world) {
+    for (const Contact& c : contacts_) {
+        const Box& b = world.boxes()[size_t(c.box)];
+        float top = b.mx.y;
+        if (top <= pos.y + 0.05f || top > pos.y + kMantle || glm::dot(wn, -c.normal) <= 0.35f) continue;
+        glm::vec2 bmn(b.mn.x, b.mn.z), bmx(b.mx.x, b.mx.z);
+        float inset = std::min(kRadius, 0.5f * std::min(bmx.x - bmn.x, bmx.y - bmn.y));
+        glm::vec2 tgt = glm::clamp(c.point - c.normal * inset, bmn, bmx);
+        float headroom = world.ceilingAbove(tgt, kRadius * 0.8f, top + 0.01f, top + kCrouchH + 0.02f);
+        if (headroom < top + kCrouchH) continue;
+        glm::vec3 np(tgt.x, top, tgt.y);
+        visualOffset_ += pos - np;
+        pos = np;
+        vel = glm::vec3(vel.x * 0.3f, 0.0f, vel.z * 0.3f);
+        grounded = true;
+        groundY = top;
+        return true;
+    }
+    return false;
 }
 
 // ============================================================================

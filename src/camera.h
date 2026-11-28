@@ -13,7 +13,7 @@ public:
     float pitch = 0.32f;      // radians above horizontal
     float sensitivity = 0.0025f;
     float fovY = glm::radians(60.0f);
-    bool overview = false;    // F2: high orbit for looking at the block layout (no collision)
+    int overview = 0;         // F2 cycles: 0 = chase, 1 = high orbit, 2 = near top-down map of the block
 
     void look(const glm::vec2& mouseDelta);
     void update(float dt, const glm::vec3& focus, float desiredDistance, const World& world);

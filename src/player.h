@@ -110,6 +110,8 @@ private:
     void updateAction(float dt, const PlayerInput& in);
     void updateClimb(float dt, const PlayerInput& in, const World& world);
     void moveAndCollide(float dt, const glm::vec2& wish, const World& world);
+    // Clamber onto a box the cat is pressed against (fence, porch, car). Returns true on success.
+    bool tryMantle(const glm::vec2& wishDir, const World& world);
     void updateStats(float dt);
     void updateVisibility(const World& world);
 

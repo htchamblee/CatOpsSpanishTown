@@ -65,6 +65,8 @@ public:
     // Gable roof whose eaves sit on the rectangle mn..mx (mn.y = eave height).
     void gableRoof(const glm::vec3& mn, const glm::vec3& mx, float ridgeH, bool ridgeAlongZ,
                    const glm::vec4& roofColor, const glm::vec4& gableColor, int gableMat);
+    // Hipped roof (four slopes) over mn..mx; ridge along the longer horizontal axis.
+    void hipRoof(const glm::vec3& mn, const glm::vec3& mx, float ridgeH, const glm::vec4& roofColor);
     // Camera-facing quad (uv 0..1) for particles and glows.
     void billboard(const glm::vec3& c, const glm::vec3& right, const glm::vec3& up, float halfSize,
                    const glm::vec4& color, int mat);

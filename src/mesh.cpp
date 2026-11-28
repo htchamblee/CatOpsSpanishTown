@@ -181,6 +181,31 @@ void MeshBuilder::gableRoof(const glm::vec3& mn, const glm::vec3& mx, float ridg
     }
 }
 
+void MeshBuilder::hipRoof(const glm::vec3& mn, const glm::vec3& mx, float h, const glm::vec4& c) {
+    float y0 = mn.y, yr = mn.y + h;
+    glm::vec4 soffit = glm::vec4(glm::vec3(c) * 0.6f, 1.0f);
+    float dx = mx.x - mn.x, dz = mx.z - mn.z;
+    glm::vec3 A(mn.x, y0, mn.z), B(mn.x, y0, mx.z), E(mx.x, y0, mn.z), F(mx.x, y0, mx.z);
+    if (dz >= dx) {   // ridge along z
+        float xm = (mn.x + mx.x) * 0.5f, half = dx * 0.5f;
+        float r0 = mn.z + half, r1 = mx.z - half;
+        glm::vec3 R0(xm, yr, r0), R1(xm, yr, r1);
+        quad(A, B, R1, R0, c, MAT_ROOF);
+        quad(F, E, R0, R1, c, MAT_ROOF);
+        triangle(E, A, R0, c, MAT_ROOF, {dx, 0}, {0, 0}, {half, half * 1.2f});
+        triangle(B, F, R1, c, MAT_ROOF, {0, 0}, {dx, 0}, {half, half * 1.2f});
+    } else {          // ridge along x
+        float zm = (mn.z + mx.z) * 0.5f, half = dz * 0.5f;
+        float r0 = mn.x + half, r1 = mx.x - half;
+        glm::vec3 R0(r0, yr, zm), R1(r1, yr, zm);
+        quad(E, A, R0, R1, c, MAT_ROOF);
+        quad(B, F, R1, R0, c, MAT_ROOF);
+        triangle(A, B, R0, c, MAT_ROOF, {0, 0}, {dz, 0}, {half, half * 1.2f});
+        triangle(F, E, R1, c, MAT_ROOF, {0, 0}, {dz, 0}, {half, half * 1.2f});
+    }
+    quad(A, E, F, B, soffit, MAT_FLAT);
+}
+
 void MeshBuilder::billboard(const glm::vec3& c, const glm::vec3& right, const glm::vec3& up, float s,
                             const glm::vec4& color, int mat) {
     glm::vec3 r = right * s, u = up * s;

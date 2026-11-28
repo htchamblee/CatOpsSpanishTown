@@ -26,6 +26,10 @@ void Game::onScroll(GLFWwindow* w, double, double dy) {
     static_cast<Game*>(glfwGetWindowUserPointer(w))->input_.addScroll(dy);
 }
 
+void Game::onKey(GLFWwindow* w, int key, int, int action, int) {
+    if (action == GLFW_PRESS) static_cast<Game*>(glfwGetWindowUserPointer(w))->input_.latchKey(key);
+}
+
 void Game::say(const std::string& msg) {
     message_ = msg;
     messageTimer_ = 4.5f;
@@ -48,6 +52,7 @@ int Game::run(const Options& opt) {
     glfwSetWindowUserPointer(window_, this);
     glfwSetFramebufferSizeCallback(window_, onFramebufferResize);
     glfwSetScrollCallback(window_, onScroll);
+    glfwSetKeyCallback(window_, onKey);
 
     world_.build();
     renderer_.init(window_, opt.validation);
@@ -82,7 +87,7 @@ int Game::run(const Options& opt) {
         }
         if (!input_.captured() && input_.mousePressed(GLFW_MOUSE_BUTTON_LEFT)) input_.setCaptured(true);
         if (input_.pressed(GLFW_KEY_F1)) showOverlay_ = !showOverlay_;
-        if (input_.pressed(GLFW_KEY_F2)) camera_.overview = !camera_.overview;   // high "map" view of the block
+        if (input_.pressed(GLFW_KEY_F2)) camera_.overview = (camera_.overview + 1) % 3;   // map views of the block
 
         // Fixed-step simulation keeps physics stable and frame-rate independent.
         int steps = std::max(1, int(std::ceil(dt / kFixedStep)));

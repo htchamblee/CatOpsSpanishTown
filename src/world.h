@@ -5,20 +5,20 @@
 // (north end of the block) and z = kBlockLength is the centreline of North Street
 // (south end).
 //
-// ACCURACY NOTE / ASSUMPTIONS (please replace with surveyed data when available):
-//  * Spanish Town's historic district is bounded by State Capitol Dr, N 5th St,
-//    N 9th St and North St, so N 8th runs through its eastern side. Lot lines,
-//    exact block length and per-lot house types were NOT available offline, so:
-//  * Block length Spanish Town Rd -> North St is assumed to be ~280 m and is
-//    modelled as one continuous block (any mid-block cross street or alley is
-//    omitted for now).
-//  * Typical Spanish Town lots are narrow (~33-50 ft = 10-15 m frontage) and
-//    ~100 ft deep, with small front setbacks; houses are raised on piers.
-//  * Road ~9 m curb to curb with parking both sides, ~1.2 m grass strip and
-//    ~1.3 m sidewalk on each side.
-//  FUTURE(MAP): replace the procedural lot generator with parcel data (EBR GIS /
-//  OSM building footprints) and stream in the rest of Spanish Town (N 5th-N 9th,
-//  State Capitol Dr-North St) instead of the invisible boundary walls.
+// LAYOUT SOURCE: traced from a Google Maps road map + satellite view and Street
+// View captures (2025) of N 8th St between Spanish Town Rd and North St, at a
+// measured ~0.2 m per map pixel (cross-checked against car lengths, lot widths
+// and I-110 lanes). Building footprints, setbacks and house types are taken
+// from those images and simplified; the slight (~2.5 deg) skew of the street
+// grid is straightened. Notable facts reproduced:
+//  * Spanish Town Rd -> North St is ~177 m with NO cross street on 8th.
+//  * N 8th is one-way northbound, ~7 m curb to curb, parking on the east side.
+//  * West lots back onto Bungalow Ln (a narrow lane with its own cottages);
+//    east lots back onto lots facing N 9th St; I-110 runs just east of 9th.
+//  * Lots are ~30-36 ft wide; house fronts sit ~8-10 m from the centreline.
+// Per-parcel data lives in the kParcels table in world.cpp.
+// FUTURE(MAP): stream in the rest of Spanish Town (N 5th-N 9th, State Capitol
+// Dr-North St) instead of the invisible boundary walls.
 #pragma once
 
 #include "mesh.h"
@@ -32,17 +32,27 @@
 namespace catops {
 
 namespace mapdim {
-constexpr float kBlockLength = 280.0f;  // ASSUMPTION, see above
-constexpr float kRoadHalf = 4.5f;       // curb line
-constexpr float kCurbTop = 0.12f;       // sidewalk/yard height above street
-constexpr float kStripOuter = 5.7f;     // grass strip 4.5..5.7
-constexpr float kPropLine = 7.0f;       // sidewalk 5.7..7.0, lots start here
-constexpr float kLotDepth = 32.0f;      // ~105 ft
-constexpr float kSTRHalf = 5.5f;        // Spanish Town Rd half width
-constexpr float kNorthStHalf = 7.0f;    // North St half width (wider street)
-constexpr float kBoundX = 40.0f;        // playable half-width (just past back fences)
-constexpr float kLotsStartZ = kSTRHalf + 2.5f;                    // 8.0
-constexpr float kLotsEndZ = kBlockLength - kNorthStHalf - 2.5f;   // 270.5
+constexpr float kBlockLength = 177.0f;                    // STR centreline -> North St centreline
+constexpr float kCurbTop = 0.12f;                         // sidewalk/yard height above street
+constexpr float kRoadHalf = 3.5f;                         // N 8th / N 9th: 7 m curb to curb
+constexpr float kStripW = 1.6f;                           // grass strip ("neutral ground")
+constexpr float kWalkW = 1.3f;                            // sidewalk
+constexpr float kStripOuter = kRoadHalf + kStripW;        // 5.1
+constexpr float kPropLine = kStripOuter + kWalkW;         // 6.4: front property line
+constexpr float kNinthX = 61.0f;                          // N 9th St centreline
+constexpr float kLaneX = -39.0f;                          // Bungalow Ln centreline
+constexpr float kLaneHalf = 2.5f;
+constexpr float kLaneProp = kLaneHalf + 0.5f;             // lane cottages' property line from lane centre
+constexpr float kSTRHalf = 4.0f;                          // Spanish Town Rd (one-way eastbound)
+constexpr float kNorthStHalf = 5.0f;                      // North St
+constexpr float kCrossStrip = 1.2f;
+constexpr float kLotsStartZ = kSTRHalf + kCrossStrip + kWalkW;                 // 6.5
+constexpr float kLotsEndZ = kBlockLength - kNorthStHalf - kCrossStrip - kWalkW; // 169.5
+constexpr float kMidBlockX = 36.0f;                       // rear line between 8th- and 9th-facing lots
+constexpr float kWestBound = kLaneX - kLaneHalf - 0.6f;   // just past Bungalow Ln
+constexpr float kEastBound = kNinthX + kRoadHalf + kWalkW + 0.3f; // far sidewalk of N 9th
+constexpr float kNorthBound = -kSTRHalf - 1.3f;           // far sidewalk of Spanish Town Rd
+constexpr float kSouthBound = kBlockLength + kNorthStHalf + 1.3f; // far sidewalk of North St
 } // namespace mapdim
 
 enum ColliderFlags : uint32_t {
@@ -67,7 +77,7 @@ struct Zone {
 
 struct Door {
     glm::vec3 pos;         // point on the porch in front of the door
-    std::string label;     // e.g. "E-04" (side + lot index; not a real address)
+    std::string label;     // street number where known (e.g. "721"), else a parcel id
     bool unlocked = false;
 };
 
@@ -83,6 +93,34 @@ struct Rng {
     float range(float a, float b) { return std::uniform_real_distribution<float>(a, b)(g); }
     int irange(int a, int b) { return std::uniform_int_distribution<int>(a, b)(g); }
     bool chance(float p) { return range(0.0f, 1.0f) < p; }
+};
+
+// Which street a parcel fronts (decides its local frame).
+enum class Street { EighthWest, EighthEast, NinthWest, LaneEast, SpanishTownRdSouth, NorthStNorth };
+
+enum class HouseKind { Shotgun, Camelback, Bungalow, TwoStory, Apartment, Cottage, Vacant };
+
+enum ParcelFlags : uint32_t {
+    PF_FLAMINGOS = 1u,     // lawn flamingo flock in the front yard
+    PF_PICKET = 2u,        // white picket front fence
+    PF_IRON = 4u,          // iron front fence
+    PF_OAKS = 8u,          // big live oaks in the yard
+    PF_MALL_SIGN = 16u,    // developer's "coming soon" sign (story hook)
+    PF_STUDIO = 32u,       // small art-studio sign
+    PF_HIP = 64u,          // hipped roof instead of gable
+    PF_SKIRT = 128u,       // brick skirt instead of open piers
+    PF_PIERS = 256u,       // open piers (crawlable)
+};
+
+struct Parcel {
+    Street street;
+    float s0, s1;          // extent along the street (z for 8th/9th/lane, x for cross streets)
+    float near;            // distance from the street centreline to the front-most part (porch)
+    float depth;           // footprint depth including porch
+    HouseKind kind;
+    uint32_t wall;         // wall colour (0xRRGGBB)
+    const char* label;     // street number where legible on the map, else an id
+    uint32_t flags;
 };
 
 class World {
@@ -114,28 +152,39 @@ public:
     Door* nearestDoor(const glm::vec3& p, float maxDist);
 
 private:
-    // A lot on one side of the street. 'a' = metres from the property line into
-    // the lot (away from the street), 'b' = metres along the street from z0.
+    // A lot in its own frame: 'a' = metres from the front property line into the
+    // lot (away from the street), 'b' = metres along the street from the lot start.
     struct Lot {
-        int side;      // +1 east side, -1 west side
-        float z0, z1;
-        int index;
-        float width() const { return z1 - z0; }
-        float x(float a) const { return float(side) * (mapdim::kPropLine + a); }
-        glm::vec3 p(float a, float y, float b) const { return {x(a), y, z0 + b}; }
+        glm::vec2 origin;      // world xz of (a = 0, b = 0)
+        glm::vec2 aDir, bDir;  // axis-aligned unit vectors
+        float width;           // along b
+        float depth;           // usable depth along a (to the rear line)
+        std::string label;
+        glm::vec2 w2(float a, float b) const { return origin + aDir * a + bDir * b; }
+        glm::vec3 p(float a, float y, float b) const { glm::vec2 q = w2(a, b); return {q.x, y, q.y}; }
         void box(float a0, float a1, float y0, float y1, float b0, float b1, glm::vec3& mn, glm::vec3& mx) const {
-            float xa = x(a0), xb = x(a1);
-            mn = {std::min(xa, xb), y0, z0 + std::min(b0, b1)};
-            mx = {std::max(xa, xb), y1, z0 + std::max(b0, b1)};
+            glm::vec2 q0 = w2(a0, b0), q1 = w2(a1, b1);
+            mn = {std::min(q0.x, q1.x), y0, std::min(q0.y, q1.y)};
+            mx = {std::max(q0.x, q1.x), y1, std::max(q0.y, q1.y)};
         }
+        bool aAlongZ() const { return aDir.y > 0.5f || aDir.y < -0.5f; }
+        glm::vec3 towardStreet() const { return {-aDir.x, 0.0f, -aDir.y}; }
+        glm::vec3 alongB() const { return {bDir.x, 0.0f, bDir.y}; }
     };
-    enum class LotKind { Shotgun, Camelback, Bungalow, Vacant };
+    struct HouseSpec {
+        float b0, b1;          // house extent along b
+        float front;           // 'a' of the porch front
+        float depth;           // total depth incl. porch
+        glm::vec4 wall;
+        uint32_t flags;
+    };
     struct HouseInfo {
         float frontA = 2.0f;   // 'a' of the front-most part of the house (steps)
         float rearA = 20.0f;   // 'a' of the back wall
         float walkB = 6.0f;    // 'b' of the front walk / gate
     };
     enum FenceStyle { FENCE_PICKET = 0, FENCE_IRON = 1, FENCE_PRIVACY = 2 };
+    struct Edge { float strip, walk; };
 
     // Geometry + collider helpers
     void solid(const glm::vec3& mn, const glm::vec3& mx, const glm::vec4& color, int mat, uint32_t flags = COL_SOLID);
@@ -144,16 +193,22 @@ private:
     void lotSolid(const Lot& l, float a0, float a1, float y0, float y1, float b0, float b1, const glm::vec4& c, int mat,
                   uint32_t flags = COL_SOLID);
     void lotVisual(const Lot& l, float a0, float a1, float y0, float y1, float b0, float b1, const glm::vec4& c, int mat);
+    void lotRoof(const Lot& l, float a0, float a1, float y, float b0, float b1, float ridgeH, bool ridgeAlongA,
+                 bool hip, const glm::vec4& roof, const glm::vec4& gable, float colliderH);
     void slab(float x0, float x1, float z0, float z1, const glm::vec4& c, int mat);
+    void blockGround(float x0, float x1, float z0, float z1, Edge w, Edge e, Edge n, Edge s);
     void zone(const glm::vec3& mn, const glm::vec3& mx, ZoneType t, const glm::vec3& color);
 
     void buildGround();
-    void buildBlockSide(int side, Rng& rng);
-    void buildLot(const Lot& lot, LotKind kind, Rng& rng);
-    HouseInfo buildShotgun(const Lot& lot, Rng& rng, bool camelback);
-    HouseInfo buildBungalow(const Lot& lot, Rng& rng);
-    void buildPorchProps(const Lot& lot, float porchA0, float floorY, float b, Rng& rng, const glm::vec4& postTrim);
+    void buildParcels(Rng& rng);
+    Lot makeLot(const Parcel& p, float lotStart, float lotEnd) const;
+    HouseInfo buildShotgun(const Lot& lot, const HouseSpec& h, Rng& rng, bool camelback);
+    HouseInfo buildBungalow(const Lot& lot, const HouseSpec& h, Rng& rng);
+    HouseInfo buildTwoStory(const Lot& lot, const HouseSpec& h, Rng& rng);
+    HouseInfo buildApartment(const Lot& lot, const HouseSpec& h, Rng& rng);
+    HouseInfo buildCottage(const Lot& lot, const HouseSpec& h, Rng& rng);
     void buildVacant(const Lot& lot, Rng& rng);
+    void buildPorchProps(const Lot& lot, float porchA0, float floorY, float b, Rng& rng);
     void buildPorchRailing(const Lot& lot, float a, float b0, float b1, float floorY, const glm::vec4& trim);
     void buildSteps(const Lot& lot, float aFront, float b, float floorY);
     void buildFence(glm::vec3 a, glm::vec3 b, float h, int style, const glm::vec4& color);
@@ -163,13 +218,15 @@ private:
     void buildTallGrass(float x0, float z0, float x1, float z1, float baseY, float density, Rng& rng);
     void buildCar(const glm::vec3& center, bool facingSouth, const glm::vec4& color, int type);
     void buildFlamingo(const glm::vec3& base, float yaw, float scale);
-    void buildStopSign(const glm::vec3& base, const glm::vec3& facing, const std::string& street1,
-                       const std::string& street2);
+    void buildCornerSign(const glm::vec3& base, const glm::vec3& facing, const std::string& street1,
+                         const std::string& street2, bool stop, const glm::vec3& oneWay);
     void buildSign(const glm::vec3& center, const glm::vec3& normal, float w, float h,
                    const std::vector<std::string>& lines, const glm::vec4& board, const glm::vec4& ink);
-    void buildCars(Rng& rng);
+    void buildUtilityPoles();
     void buildStreetTrees(Rng& rng);
+    void buildCars(Rng& rng);
     void buildBackdrop(Rng& rng);
+    void buildInterstate(Rng& rng);
     void buildBoundaries();
     void buildCapitol();
 
@@ -177,8 +234,8 @@ private:
     std::vector<Box> boxes_;
     std::vector<Zone> zones_;
     std::vector<Door> doors_;
-    glm::vec3 spawn_{6.3f, mapdim::kCurbTop, 16.0f};
-    float spawnYaw_ = 0.0f; // facing south (+z)
+    glm::vec3 spawn_{5.75f, mapdim::kCurbTop, 21.0f};   // east sidewalk, near Spanish Town Rd
+    float spawnYaw_ = 0.0f;                            // facing south (+z)
 };
 
 } // namespace catops

@@ -26,9 +26,10 @@ void ChaseCamera::update(float dt, const glm::vec3& focus, float desiredDistance
     float kT = 1.0f - std::exp(-dt * 14.0f);
     target_ += (focus - target_) * kT;
     float kD = 1.0f - std::exp(-dt * 5.0f);
-    if (overview) desiredDistance = 45.0f;
+    if (overview == 1) desiredDistance = 45.0f;
+    if (overview == 2) desiredDistance = 150.0f;
     distance_ += (desiredDistance - distance_) * kD;
-    float pitchUsed = overview ? std::max(pitch, 0.95f) : pitch;
+    float pitchUsed = overview == 1 ? std::max(pitch, 0.95f) : (overview == 2 ? 1.5f : pitch);
 
     auto dirFor = [&](float p) {
         return glm::vec3(std::sin(yaw) * std::cos(p), std::sin(p), std::cos(yaw) * std::cos(p));

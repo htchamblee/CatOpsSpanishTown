@@ -26,13 +26,15 @@ public:
     void setCaptured(bool captured);
     bool captured() const { return captured_; }
 
-    // Routed from the GLFW scroll callback (see Game).
+    // Routed from the GLFW scroll / key callbacks (see Game). Key presses are
+    // latched so a tap shorter than one frame is never missed.
     void addScroll(double dy) { scrollAccum_ += float(dy); }
+    void latchKey(int key) { if (key >= 0 && key < kMaxKeys) latch_[size_t(key)] = 1; }
 
 private:
     static constexpr int kMaxKeys = 512;
     GLFWwindow* window_ = nullptr;
-    std::array<uint8_t, kMaxKeys> cur_{}, prev_{};
+    std::array<uint8_t, kMaxKeys> cur_{}, prev_{}, latch_{}, tapped_{};
     std::array<uint8_t, 8> mcur_{}, mprev_{};
     double lastX_ = 0, lastY_ = 0;
     bool firstMouse_ = true;

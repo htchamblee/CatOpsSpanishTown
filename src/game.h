@@ -54,6 +54,7 @@ private:
 
     static void onFramebufferResize(GLFWwindow* w, int, int);
     static void onScroll(GLFWwindow* w, double, double dy);
+    static void onKey(GLFWwindow* w, int key, int scancode, int action, int mods);
 
     Options opt_;
     GLFWwindow* window_ = nullptr;
