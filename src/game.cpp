@@ -55,6 +55,7 @@ int Game::run(const Options& opt) {
     glfwSetKeyCallback(window_, onKey);
 
     world_.build();
+    effects_.setMaxParticles(opt_.maxParticles);
     renderer_.init(window_, opt.validation);
     renderer_.uploadStatic(world_.staticVertices());
     input_.init(window_);

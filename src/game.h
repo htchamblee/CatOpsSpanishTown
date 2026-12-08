@@ -35,6 +35,7 @@ struct Options {
     long maxFrames = 0;      // 0 = run until closed
     bool customSpawn = false; // --spawn X Z YAWDEG (dev/testing)
     float spawnX = 0.0f, spawnZ = 0.0f, spawnYawDeg = 0.0f;
+    int maxParticles = 2000; // 0 = default cap, reduces particle pool for low-resource mode
 };
 
 enum class GameState { Playing /*, FUTURE: AdoptionEscape, Cutscene, Paused */ };

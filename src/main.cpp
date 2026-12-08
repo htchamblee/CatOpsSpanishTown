@@ -27,9 +27,10 @@ int main(int argc, char** argv) {
             opt.spawnX = float(std::atof(argv[++i]));
             opt.spawnZ = float(std::atof(argv[++i]));
             opt.spawnYawDeg = float(std::atof(argv[++i]));
+        } else if (!std::strcmp(argv[i], "--particles") && i + 1 < argc) { opt.maxParticles = std::atoi(argv[++i]);
         }
         else if (!std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h")) {
-            std::printf("catops [--1080] [--fullscreen] [--validation] [--demo] [--frames N] [--spawn X Z YAW_DEG]\n");
+            std::printf("catops [--1080] [--fullscreen] [--validation] [--demo] [--frames N] [--spawn X Z YAW] [--particles N]\n");
             return 0;
         } else {
             std::fprintf(stderr, "unknown option: %s\n", argv[i]);

@@ -29,7 +29,7 @@ struct ToyMouse {
 
 class Effects {
 public:
-    void emit(const Particle& p) { if (particles_.size() < 2000) particles_.push_back(p); }
+    void emit(const Particle& p) { if (particles_.size() < maxParticles_) particles_.push_back(p); }
     void smokeWisp(const glm::vec3& at);
     void smokePuff(const glm::vec3& at, const glm::vec3& dir);
     void lighterSpark(const glm::vec3& at);
@@ -47,9 +47,11 @@ public:
 
     size_t particleCount() const { return particles_.size(); }
     const std::vector<ToyMouse>& mice() const { return mice_; }
+    void setMaxParticles(int n) { maxParticles_ = n < 0 ? 0 : static_cast<size_t>(n); }
 
 private:
     std::vector<Particle> particles_;
+    size_t maxParticles_ = 2000;
     std::vector<ToyMouse> mice_;
     uint32_t seed_ = 12345u;
     float rnd(float a, float b);
