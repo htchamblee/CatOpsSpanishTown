@@ -218,9 +218,9 @@ void World::addDogs(Rng& rng) {
     (void)rng;
     // Dog 1: east sidewalk, near the flamingo lot (z~42) - visible from early walk south.
     {
-        glm::vec3 pos(5.5f, mapdim::kCurbTop + 0.38f, 42.0f);
-        glm::vec3 a(4.5f, mapdim::kCurbTop + 0.38f, 40.0f);
-        glm::vec3 b(6.5f, mapdim::kCurbTop + 0.38f, 44.0f);
+        glm::vec3 pos(5.5f, mapdim::kCurbTop + 0.38f, 30.0f);
+        glm::vec3 a(4.5f, mapdim::kCurbTop + 0.38f, 28.0f);
+        glm::vec3 b(6.5f, mapdim::kCurbTop + 0.38f, 32.0f);
         dogs_.emplace_back();
         dogs_.back().pos = pos;
         dogs_.back().patrolA = a;
@@ -231,9 +231,9 @@ void World::addDogs(Rng& rng) {
     }
     // Dog 2: east sidewalk near first houses (z~15) - close to spawn.
     {
-        glm::vec3 pos(5.8f, mapdim::kCurbTop + 0.38f, 15.0f);
-        glm::vec3 a(4.5f, mapdim::kCurbTop + 0.38f, 12.0f);
-        glm::vec3 b(7.0f, mapdim::kCurbTop + 0.38f, 17.0f);
+        glm::vec3 pos(5.8f, mapdim::kCurbTop + 0.38f, 25.0f);
+        glm::vec3 a(4.5f, mapdim::kCurbTop + 0.38f, 22.0f);
+        glm::vec3 b(7.0f, mapdim::kCurbTop + 0.38f, 28.0f);
         dogs_.emplace_back();
         dogs_.back().pos = pos;
         dogs_.back().patrolA = a;
