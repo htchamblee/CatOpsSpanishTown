@@ -215,7 +215,7 @@ void Game::update(float dt, bool first) {
     else if (player_.climbing) dist = 2.3f;
     else if (player_.sprinting) dist = 2.4f;
     else if (player_.crouching) dist = 1.55f;
-    glm::vec3 focus = player_.pose().pos + glm::vec3(0, player_.crouching ? 0.2f : 0.3f, 0);
+    glm::vec3 focus = player_.pose().pos + glm::vec3(0, player_.crouching ? 0.28f : 0.45f, 0);
     // Under a car / low porch: keep the camera's focus below the ceiling so it can look along the gap.
     float ceilY = world_.ceilingAbove({player_.pos.x, player_.pos.z}, 0.1f, player_.pos.y + 0.05f, player_.pos.y + 0.6f);
     if (ceilY < player_.pos.y + 0.6f) focus.y = std::min(focus.y, player_.pos.y + (ceilY - player_.pos.y) * 0.5f);

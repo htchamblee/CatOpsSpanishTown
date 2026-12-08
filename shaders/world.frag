@@ -42,8 +42,6 @@ float vnoise(vec2 p) {
 float fbm(vec2 p) { return vnoise(p) * 0.5 + vnoise(p * 2.03) * 0.3 + vnoise(p * 4.07) * 0.2; }
 
 vec3 encodeOut(vec3 c) {
-    // Colours are authored in display (gamma) space. If the swapchain is *_SRGB the
-    // hardware will gamma-encode on write, so decode first to keep the look identical.
     if (pc.params.w > 0.5) c = pow(max(c, vec3(0.0)), vec3(2.2));
     return c;
 }
@@ -71,7 +69,6 @@ void main() {
         return;
     }
     if (vMat == MAT_GLOW) {
-        // Lamps dim at day, bright at night: intensity based on sun elevation.
         float nightFactor = smoothstep(0.1f, -0.3f, pc.sunDir.y);
         float d = length(vUV - 0.5) * 2.0;
         float a = alpha * smoothstep(1.0, 0.0, d);
@@ -89,7 +86,7 @@ void main() {
 
     vec3 N = normalize(vNormal);
     vec3 V = normalize(pc.camPos.xyz - vWorld);
-    if (dot(N, V) < 0.0) N = -N;           // geometry is double-sided (no culling)
+    if (dot(N, V) < 0.0) N = -N;
     float spec = 0.0, shininess = 24.0;
 
     // ---- Procedural surface patterns --------------------------------------
@@ -97,18 +94,18 @@ void main() {
         float n = fbm(vWorld.xz * 1.3) * 0.6 + vnoise(vWorld.xz * 11.0) * 0.4;
         base *= 0.78 + 0.42 * n;
     } else if (vMat == MAT_BLADE) {
-        base *= 0.65 + 0.45 * vUV.y;      // darker at the roots
+        base *= 0.65 + 0.45 * vUV.y;
         N = normalize(mix(N, vec3(0, 1, 0), 0.6));
     } else if (vMat == MAT_ASPHALT) {
         float speck = hash12(floor(vWorld.xz * 45.0));
         float blotch = fbm(vWorld.xz * 0.15);
         base *= 0.8 + 0.18 * speck + 0.2 * blotch;
     } else if (vMat == MAT_CONCRETE) {
-        vec2 g = abs(fract(vWorld.xz / 1.5 + 0.5) - 0.5);   // expansion joints every 1.5 m
+        vec2 g = abs(fract(vWorld.xz / 1.5 + 0.5) - 0.5);
         float joint = (min(g.x, g.y) < 0.012) ? 0.72 : 1.0;
         base *= joint * (0.9 + 0.12 * vnoise(vWorld.xz * 6.0));
     } else if (vMat == MAT_SIDING) {
-        float f = fract(vUV.y / 0.16);                       // clapboards 16 cm
+        float f = fract(vUV.y / 0.16);
         base *= (f < 0.1 ? 0.72 : 0.96 + 0.06 * f);
         base *= 0.95 + 0.07 * vnoise(vUV * vec2(2.0, 0.3));
     } else if (vMat == MAT_WOOD) {
@@ -123,7 +120,6 @@ void main() {
         bool mortar = fy < 0.13 || fx < 0.05;
         base = mortar ? vec3(0.78, 0.76, 0.7) : base * (0.82 + 0.3 * hash12(vec2(floor(x), row)));
     } else if (vMat == MAT_FUR) {
-        // Tabby stripes: uv.x runs along the body axis in local metres.
         float s = sin(vUV.x * 55.0 + sin(vUV.y * 30.0) * 1.2);
         base *= (s > 0.45 ? 0.72 : 1.0);
         spec = 0.04;
@@ -151,12 +147,19 @@ void main() {
     vec3 sunCol = vec3(1.0, 0.95, 0.85);
     vec3 skyAmb = vec3(0.55, 0.65, 0.8);
     vec3 gndAmb = vec3(0.4, 0.37, 0.3);
-    vec3 amb = mix(gndAmb, skyAmb, N.y * 0.5 + 0.5);
-    vec3 c = base * (amb * 0.62 + sunCol * ndl * 0.78);
+
+    // Day/night ambient: sun elevation modulates brightness.
+    // dayFactor = 1.0 at noon, 0.0 at midnight, smooth transition.
+    float sunElev = pc.sunDir.y;
+    float dayFactor = smoothstep(-0.15f, 0.3f, sunElev);
+    vec3 dayAmb = mix(gndAmb, skyAmb, N.y * 0.5 + 0.5);
+    vec3 nightAmb = mix(gndAmb * 0.3f, vec3(0.08f, 0.08f, 0.12f), N.y * 0.5 + 0.5);
+    vec3 amb = mix(nightAmb, dayAmb, dayFactor);
+
+    vec3 c = base * (amb * 0.62f + sunCol * ndl * 0.78f * dayFactor);
     if (spec > 0.0) {
         vec3 H = normalize(L + V);
-        c += sunCol * spec * pow(max(dot(N, H), 0.0), shininess) * ndl;
+        c += sunCol * spec * pow(max(dot(N, H), 0.0), shininess) * ndl * dayFactor;
     }
-    // TODO(DAY/NIGHT): drive sunDir/sky from a time-of-day system; add street lamps.
     outColor = vec4(encodeOut(applyFog(c)), alpha);
 }

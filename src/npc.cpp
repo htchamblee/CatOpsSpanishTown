@@ -19,7 +19,7 @@ glm::vec4 vec3ToHex(const glm::vec3& c) { return glm::vec4(c, 1.0f); }
 // ============================================================================
 void buildDogMesh(MeshBuilder& mb, const glm::vec3& pos, float yaw,
                   float gaitPhase, float tailAngle, const glm::vec4& color, int mat) {
-    const float S = 0.7f;   // scale factor (dog is ~70cm at shoulder)
+    const float S = 1.2f;  // dog ~1.2m at shoulder, large enough to see from distance
 
     // Build rotation matrix for the dog's yaw.
     glm::mat4 rotY = glm::rotate(glm::mat4(1.0f), yaw, glm::vec3(0, 1, 0));
@@ -216,11 +216,11 @@ void NpcSystem::buildOpaque(MeshBuilder& mb, float time) const {
 // ============================================================================
 void World::addDogs(Rng& rng) {
     (void)rng;
-    // Dog 1: porch of W-05 (shotgun, cream) - front left area
+    // Dog 1: east sidewalk, near the flamingo lot (z~42) - visible from early walk south.
     {
-        glm::vec3 pos(5.5f, mapdim::kCurbTop + 0.38f, 50.0f);
-        glm::vec3 a(5.0f, mapdim::kCurbTop + 0.38f, 49.0f);
-        glm::vec3 b(6.0f, mapdim::kCurbTop + 0.38f, 51.0f);
+        glm::vec3 pos(5.5f, mapdim::kCurbTop + 0.38f, 42.0f);
+        glm::vec3 a(4.5f, mapdim::kCurbTop + 0.38f, 40.0f);
+        glm::vec3 b(6.5f, mapdim::kCurbTop + 0.38f, 44.0f);
         dogs_.emplace_back();
         dogs_.back().pos = pos;
         dogs_.back().patrolA = a;
@@ -229,11 +229,11 @@ void World::addDogs(Rng& rng) {
         dogs_.back().state = DogState::Patrol;
         dogs_.back().barkTimer = 5.0f;
     }
-    // Dog 2: porch of W-08 (shotgun) - front right area
+    // Dog 2: east sidewalk near first houses (z~15) - close to spawn.
     {
-        glm::vec3 pos(5.8f, mapdim::kCurbTop + 0.38f, 78.0f);
-        glm::vec3 a(5.3f, mapdim::kCurbTop + 0.38f, 77.0f);
-        glm::vec3 b(6.3f, mapdim::kCurbTop + 0.38f, 79.0f);
+        glm::vec3 pos(5.8f, mapdim::kCurbTop + 0.38f, 15.0f);
+        glm::vec3 a(4.5f, mapdim::kCurbTop + 0.38f, 12.0f);
+        glm::vec3 b(7.0f, mapdim::kCurbTop + 0.38f, 17.0f);
         dogs_.emplace_back();
         dogs_.back().pos = pos;
         dogs_.back().patrolA = a;
