@@ -72,7 +72,8 @@ add_executable(catops
     src/player.cpp
     src/cat_model.cpp
     src/inventory.cpp
-    src/effects.cpp)
+    src/effects.cpp
+    src/npc.cpp)
 target_include_directories(catops PRIVATE src ${SHADER_INCLUDE_DIR})
 target_link_libraries(catops PRIVATE Vulkan::Vulkan ${CATOPS_GLFW} glm::glm)
 target_compile_definitions(catops PRIVATE GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_FORCE_RADIANS)

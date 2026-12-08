@@ -241,6 +241,8 @@ void World::build() {
 
     buildBackdrop(rng);
     buildInterstate(rng);
+    addDogs(rng);
+    buildBoundaries();
     buildBoundaries();
     buildCapitol();
 }

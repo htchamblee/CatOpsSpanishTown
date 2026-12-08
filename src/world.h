@@ -22,6 +22,7 @@
 #pragma once
 
 #include "mesh.h"
+#include "npc.h"
 
 #include <glm/glm.hpp>
 #include <cstdint>
@@ -228,10 +229,12 @@ private:
     void buildBackdrop(Rng& rng);
     void buildInterstate(Rng& rng);
     void buildBoundaries();
+    void addDogs(Rng& rng);  // place dogs on porches
     void buildCapitol();
 
     MeshBuilder mesh_;
     std::vector<Box> boxes_;
+    std::vector<Dog> dogs_;  // NPC dogs
     std::vector<Zone> zones_;
     std::vector<Door> doors_;
     glm::vec3 spawn_{5.75f, mapdim::kCurbTop, 21.0f};   // east sidewalk, near Spanish Town Rd

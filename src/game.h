@@ -14,6 +14,7 @@
 
 #include "camera.h"
 #include "effects.h"
+#include "npc.h"
 #include "input.h"
 #include "inventory.h"
 #include "mesh.h"
@@ -66,6 +67,7 @@ private:
     ChaseCamera camera_;
     Inventory inventory_;
     Effects effects_;
+    NpcSystem npc_;
     GameState state_ = GameState::Playing;
 
     MeshBuilder dynOpaque_, dynTransparent_, ui_;

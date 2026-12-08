@@ -201,6 +201,8 @@ void Game::update(float dt, bool first) {
 
     player_.update(dt, time_, in, world_);
     inventory_.update(dt, ctx);
+    npc_.update(dt, time_, player_.pos, world_);
+    npc_.reactToCat(player_.pos, glm::length(player_.vel), player_.noise);
     pendingLight_ |= player_.evLightUp;
     pendingExhale_ |= player_.evExhale;
     if (player_.evLanded && player_.evLandSpeed > 4.0f)
@@ -225,6 +227,7 @@ void Game::update(float dt, bool first) {
 // ============================================================================
 void Game::render(float frameDt) {
     dynOpaque_.clear();
+    npc_.buildOpaque(dynOpaque_, time_);
     dynTransparent_.clear();
     ui_.clear();
 
