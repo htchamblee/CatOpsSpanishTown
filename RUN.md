@@ -55,7 +55,7 @@ Your system is running other workloads. These flags reduce GPU/CPU pressure:
 | --- | --- |
 | **WASD** | Move (relative to camera) |
 | **Mouse** | Look around (click to capture) |
-| **Shift** | Sprint |
+| Shift (hold or toggle) | Sprint |
 | **Ctrl** (hold) | Crouch / sneak |
 | **C** | Toggle crouch |
 | **Space** | Jump (or climb while facing a tree trunk) |
@@ -95,6 +95,7 @@ Two stray dogs patrol porches along N 8th Street.
 - **Bark**: random barks when you are within hearing range
 
 ## Day/Night Cycle
+The full day cycle is 4 minutes (240 seconds). Daytime and nighttime each last ~2 minutes.
 
 The game features a full day/night cycle (240 seconds per full day).
 Sun arcs east to west through dawn → day → dusk → night.

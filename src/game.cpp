@@ -149,6 +149,7 @@ PlayerInput Game::gatherInput(bool first) {
     if (input_.down(GLFW_KEY_A)) in.move.x -= 1.0f;
     if (glm::length(in.move) > 1.0f) in.move = glm::normalize(in.move);
     in.sprint = input_.down(GLFW_KEY_LEFT_SHIFT) || input_.down(GLFW_KEY_RIGHT_SHIFT);
+    in.sprintToggled = input_.pressed(GLFW_KEY_LEFT_SHIFT) || input_.pressed(GLFW_KEY_RIGHT_SHIFT);
     in.crouchHeld = input_.down(GLFW_KEY_LEFT_CONTROL) || input_.down(GLFW_KEY_RIGHT_CONTROL);
     in.crouchToggle = first && input_.pressed(GLFW_KEY_C);
     in.jump = first && input_.pressed(GLFW_KEY_SPACE);
@@ -285,7 +286,7 @@ void Game::render(float frameDt) {
     fp.skyColor = computeSkyColor(dayTime_);
     // Fog thicker at dawn/dusk (low sun angle)
     float sunElev = sinf(dayTime_ * 2.0f * PI - PI * 0.5f);
-    fp.fogDensity = kFog * (1.0f + std::max(0.0f, 1.0f - sunElev * 3.0f) * 1.5f);
+    float fogBoost = std::max(0.0f, 1.0f - sunElev * 2.0f); fp.fogDensity = kFog * (0.5f + fogBoost * 0.8f);
     fp.time = time_;
     fp.opaque = &dynOpaque_.verts;
     fp.transparent = &dynTransparent_.verts;

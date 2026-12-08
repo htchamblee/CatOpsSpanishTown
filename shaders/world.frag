@@ -153,7 +153,7 @@ void main() {
     float sunElev = pc.sunDir.y;
     float dayFactor = smoothstep(-0.15f, 0.3f, sunElev);
     vec3 dayAmb = mix(gndAmb, skyAmb, N.y * 0.5 + 0.5);
-    vec3 nightAmb = mix(gndAmb * 0.3f, vec3(0.08f, 0.08f, 0.12f), N.y * 0.5 + 0.5);
+    vec3 nightAmb = mix(gndAmb * 0.5f, vec3(0.15f, 0.15f, 0.2f), N.y * 0.5 + 0.5);
     vec3 amb = mix(nightAmb, dayAmb, dayFactor);
 
     vec3 c = base * (amb * 0.62f + sunCol * ndl * 0.78f * dayFactor);
