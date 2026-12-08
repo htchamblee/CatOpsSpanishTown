@@ -186,6 +186,7 @@ void Game::update(float dt, bool first) {
     if (state_ != GameState::Playing) return;   // FUTURE(ADOPTION): AdoptionEscape / Cutscene states update here
     time_ += dt;
     if (opt_.demo) demoTime_ += dt;
+    if (!opt_.demo) dayTime_ = std::fmod(dayTime_ + dt / 240.0f, 1.0f);
     if (first) camera_.look(input_.mouseDelta());
 
     PlayerInput in = gatherInput(first);
