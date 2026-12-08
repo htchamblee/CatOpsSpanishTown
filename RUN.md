@@ -86,6 +86,14 @@ Press **F1** to show/hide the overlay. It displays:
 - **Black screen:** Make sure you clicked inside the window to capture the mouse, then try pressing **F1** to toggle the overlay.
 - **Stuttering:** Try `--1080` to reduce fill rate. The default 720p is already capped at 1280x720.
 
+## NPC Stray Dogs
+
+Two stray dogs patrol porches along N 8th Street.
+- **Patrol**: walk back and forth, wag tail
+- **Alert**: when you get close, they turn to face you (reddish tint)
+- **Flee**: sprint away if you approach fast or are noisy
+- **Bark**: random barks when you are within hearing range
+
 ## Day/Night Cycle
 
 The game features a full day/night cycle (240 seconds per full day).
