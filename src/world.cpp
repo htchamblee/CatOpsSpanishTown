@@ -1027,6 +1027,15 @@ void World::buildUtilityPoles() {
                 }
             }
         prevEnds = ends;
+        // Street lamp at each pole (small post + lamp head, glows at night).
+        {
+            glm::vec3 lampBase(x + 0.5f, kCurbTop, z);
+            mesh_.cylinder(glm::translate(glm::mat4(1.0f), lampBase), 0.03f, 0.03f, 2.5f,
+                           hexColor(0x3A3A3A), MAT_METAL, 6);
+            mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), lampBase + glm::vec3(0, 2.5f, 0)),
+                            glm::vec3(0.08f, 0.06f, 0.08f),
+                            hexColor(0xFFF4D0), MAT_GLOW, 6, 4);
+        }
     }
 }
 

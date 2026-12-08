@@ -77,6 +77,7 @@ private:
     bool pendingLight_ = false, pendingExhale_ = false;
     float wispAccum_ = 0.0f, sparkleAccum_ = 0.0f;
     float demoTime_ = 0.0f;
+    float dayTime_ = 0.0f;  // 0..1 full day cycle (240s real-time at speed 1.0f)
     int demoStep_ = 0;
 };
 

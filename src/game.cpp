@@ -16,6 +16,34 @@ const float PI = 3.14159265f;
 const glm::vec3 kSunDir = glm::normalize(glm::vec3(-0.45f, 0.78f, 0.42f));   // afternoon sun from the south-west
 const glm::vec3 kSky(0.62f, 0.76f, 0.9f);
 const float kFog = 0.0016f;
+// Day/night cycle (full cycle = 240 real seconds).
+// Returns sun direction (y < 0 = below horizon = night) and sky color.
+static glm::vec3 computeSunDir(float dayTime) {
+    float angle = dayTime * 2.0f * PI - PI * 0.5f;
+    float elevation = sinf(angle);
+    glm::vec3 dir(sinf(angle) * 0.6f, elevation, -0.45f);
+    return glm::normalize(dir);
+}
+
+static glm::vec3 computeSkyColor(float dayTime) {
+    float elev = sinf(dayTime * 2.0f * PI - PI * 0.5f);
+    if (elev > 0.15f) {
+        float t = std::clamp((elev - 0.15f) / 0.85f, 0.0f, 1.0f);
+        glm::vec3 dawn(0.85f, 0.55f, 0.45f);
+        glm::vec3 day(0.45f, 0.6f, 0.88f);
+        return glm::mix(dawn, day, t);
+    } else if (elev > -0.1f) {
+        glm::vec3 dusk(0.7f, 0.35f, 0.35f);
+        glm::vec3 night(0.03f, 0.03f, 0.06f);
+        float t = std::clamp((elev + 0.1f) / 0.2f, 0.0f, 1.0f);
+        return glm::mix(night, dusk, t);
+    } else {
+        glm::vec3 night(0.03f, 0.03f, 0.06f);
+        glm::vec3 dusk(0.7f, 0.35f, 0.35f);
+        float t = std::clamp((elev + 0.3f) / 0.2f, 0.0f, 1.0f);
+        return glm::mix(night, dusk, t);
+    }
+}
 const float kFixedStep = 1.0f / 120.0f;
 } // namespace
 
@@ -250,9 +278,11 @@ void Game::render(float frameDt) {
     float aspect = renderer_.height() > 0 ? float(renderer_.width()) / float(renderer_.height()) : 16.0f / 9.0f;
     fp.viewProj = camera_.projection(aspect) * view;
     fp.camPos = camera_.position();
-    fp.sunDir = kSunDir;
-    fp.skyColor = kSky;
-    fp.fogDensity = kFog;
+    fp.sunDir = computeSunDir(dayTime_);
+    fp.skyColor = computeSkyColor(dayTime_);
+    // Fog thicker at dawn/dusk (low sun angle)
+    float sunElev = sinf(dayTime_ * 2.0f * PI - PI * 0.5f);
+    fp.fogDensity = kFog * (1.0f + std::max(0.0f, 1.0f - sunElev * 3.0f) * 1.5f);
     fp.time = time_;
     fp.opaque = &dynOpaque_.verts;
     fp.transparent = &dynTransparent_.verts;
