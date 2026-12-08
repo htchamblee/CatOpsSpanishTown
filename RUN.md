@@ -86,6 +86,14 @@ Press **F1** to show/hide the overlay. It displays:
 - **Black screen:** Make sure you clicked inside the window to capture the mouse, then try pressing **F1** to toggle the overlay.
 - **Stuttering:** Try `--1080` to reduce fill rate. The default 720p is already capped at 1280x720.
 
+## Day/Night Cycle
+
+The game features a full day/night cycle (240 seconds per full day).
+Sun arcs east to west through dawn → day → dusk → night.
+Street lamps on the west strip glow brighter at dusk and night.
+
+During `--demo` mode the cycle is paused at midday.
+
 ## Known limitations
 
 - No shadow maps (blob shadows only)
