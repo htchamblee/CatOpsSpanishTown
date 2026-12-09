@@ -122,6 +122,7 @@ private:
     float gaitPhase_ = 0.0f, speedNow_ = 0.0f;
     float time_ = 0.0f;
     float landNoise_ = 0.0f;
+    bool shiftHeld_ = false;  // shift key state from previous frame (edge detect)
     glm::vec3 visualOffset_{0.0f};   // smooths discontinuities (step-ups, mantles)
 };
 
