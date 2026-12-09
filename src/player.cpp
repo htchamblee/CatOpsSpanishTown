@@ -129,13 +129,8 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
         glm::vec2 f(in.camForward.x, in.camForward.z), r(in.camRight.x, in.camRight.z);
         wish = f * in.move.y + r * in.move.x;
         if (glm::length(wish) > 1.0f) wish = glm::normalize(wish);
-        // Sprint toggle: shift press toggles, shift held keeps sprinting.
-        if (in.sprintToggled) {
-            sprinting = !sprinting;
-        } else {
-            sprinting = in.sprint && glm::length(wish) > 0.2f && !crouching && !wallPress;
-        }
-
+        // Simple toggle: shift press toggles sprinting on or off.
+        if (in.sprintToggled) sprinting = !sprinting;
         if (in.jump && grounded) {
             // Space while pushing into a tree trunk = start climbing.
             glm::vec2 fwd = glm::length(wish) > 0.1f ? glm::normalize(wish) : glm::vec2(std::sin(yaw), std::cos(yaw));

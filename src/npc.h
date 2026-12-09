@@ -38,6 +38,7 @@ struct Dog {
 class NpcSystem {
 public:
     void addDog(const glm::vec3& pos, const glm::vec3& a, const glm::vec3& b);
+    void loadDogs(const std::vector<Dog>& worldDogs);
 
     // Called once per frame. Updates all dogs, returns noise events.
     void update(float dt, float time, const glm::vec3& catPos, const World& world);

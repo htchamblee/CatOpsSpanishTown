@@ -83,6 +83,7 @@ int Game::run(const Options& opt) {
     glfwSetKeyCallback(window_, onKey);
 
     world_.build();
+    npc_.loadDogs(world_.dogs());
     effects_.setMaxParticles(opt_.maxParticles);
     renderer_.init(window_, opt.validation);
     renderer_.uploadStatic(world_.staticVertices());
@@ -97,6 +98,7 @@ int Game::run(const Options& opt) {
     player_.reset(spawn, spawnYaw);
     camera_.yaw = spawnYaw + PI;
     say("N 8th Street, Spanish Town. Mom's out there somewhere. Stay feral.");
+    std::printf("[npc] dogs: %zu\n", npc_.count());
 
     double last = glfwGetTime(), fpsTimer = 0.0;
     long frames = 0, fpsFrames = 0;

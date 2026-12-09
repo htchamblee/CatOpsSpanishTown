@@ -152,6 +152,8 @@ public:
                      glm::vec2* normal) const;
     Door* nearestDoor(const glm::vec3& p, float maxDist);
 
+
+    const std::vector<Dog>& dogs() const { return dogs_; }  // for NpcSystem
 private:
     // A lot in its own frame: 'a' = metres from the front property line into the
     // lot (away from the street), 'b' = metres along the street from the lot start.
