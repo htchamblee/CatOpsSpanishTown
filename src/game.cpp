@@ -286,9 +286,10 @@ void Game::render(float frameDt) {
     fp.camPos = camera_.position();
     fp.sunDir = computeSunDir(dayTime_);
     fp.skyColor = computeSkyColor(dayTime_);
+    // Debug: print sun dir and dayTime every 3 seconds.
     static float dbgPrintT = 0.0f;
     dbgPrintT += frameDt;
-    if (dbgPrintT >= 1.0f) { dbgPrintT = 0.0f; std::printf("[daytime] dayTime=%.4f\n", dayTime_); }
+    if (dbgPrintT >= 1.0f) { dbgPrintT = 0.0f; std::printf("[daytime] dayTime=%.4f sunY=%.4f\n", dayTime_, -cosf(dayTime_ * 2.0f * PI)); }
     // Fog thicker at dawn/dusk (low sun angle)
     float sunElev = -cosf(dayTime_ * 2.0f * PI);
     float fogBoost = std::max(0.0f, 1.0f - sunElev * 2.0f); fp.fogDensity = kFog * (0.5f + fogBoost * 0.8f);

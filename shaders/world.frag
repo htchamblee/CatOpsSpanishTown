@@ -72,7 +72,7 @@ void main() {
         float nightFactor = smoothstep(0.1f, -0.3f, pc.sunDir.y);
         float d = length(vUV - 0.5) * 2.0;
         float a = alpha * smoothstep(1.0, 0.0, d);
-        // Lamps glow brightly at night; dim during day.
+        // Debug: always output bright yellow at night to verify shader runs.
         float nightGlow = 0.1f + nightFactor * 8.0f;
         float radialFalloff = 1.0f - smoothstep(0.0f, 0.5f, d);
         outColor = vec4(encodeOut(base * nightGlow * radialFalloff), a);
