@@ -141,15 +141,15 @@ void NpcSystem::update(float dt, float time, const glm::vec3& catPos, const Worl
             d.gaitPhase += dt * 12.0f;   // fast gait during flee
 
             // Collision push-out from world boxes — checks XZ + Y overlap.
-            const float dogR = 0.15f;   // approximate dog radius
+            const float dogR = 0.25f;   // generous dog radius (body + buffer)
             glm::vec2 cxz(d.pos.x, d.pos.z);
+            // Dog's height range relative to its position.
+            float dogYMin = d.pos.y - 0.3f;   // feet
+            float dogYMax = d.pos.y + 0.5f;   // top of head
             for (const Box& bx : world.boxes()) {
-                // Y overlap: dog Y must overlap the box's Y extent.
-                float dogYMin = d.pos.y - 0.2f;   // approximate dog bottom
-                float dogYMax = d.pos.y + 0.3f;   // approximate dog top
-                if (dogYMax < bx.mn.y || dogYMin > bx.mx.y) continue;
-
-                // XZ: test if circle-centre is inside the expanded box (box + radius).
+                // Y overlap: only collide if box spans the dog's height.
+                if (dogYMax <= bx.mn.y || dogYMin >= bx.mx.y) continue;
+                // XZ: test if circle-centre is inside the expanded box.
                 float bxMin[2] = { bx.mn.x - dogR, bx.mn.y - dogR };
                 float bxMax[2] = { bx.mx.x + dogR, bx.mx.y + dogR };
                 if (cxz.x > bxMin[0] && cxz.x < bxMax[0] &&
@@ -157,16 +157,18 @@ void NpcSystem::update(float dt, float time, const glm::vec3& catPos, const Worl
                     // Push out along the axis with smallest overlap.
                     float ox = std::min(bxMax[0] - cxz.x, cxz.x - bxMin[0]);
                     float oy = std::min(bxMax[1] - cxz.y, cxz.y - bxMin[1]);
-                    // Push direction: towards the expanded box edge.
+                    // Push direction: towards the expanded-box edge (not original).
+                    float midX = (bxMin[0] + bxMax[0]) * 0.5f;
+                    float midZ = (bxMin[1] + bxMax[1]) * 0.5f;
                     if (ox < oy) {
-                        d.pos.x += (cxz.x < (bxMin[0] + bxMax[0]) * 0.5f ? -ox : ox);
+                        d.pos.x += (cxz.x < midX ? -ox : ox);
                     } else {
-                        d.pos.z += (cxz.y < (bxMin[1] + bxMax[1]) * 0.5f ? -oy : oy);
+                        d.pos.z += (cxz.y < midZ ? -oy : oy);
                     }
                 }
             }
-            // Clamp Y to porch level (dogs run on ground/porch, not through roofs).
-            d.pos.y = std::max(d.pos.y, mapdim::kCurbTop);
+            // Clamp Y to patrol (porch) level.
+            d.pos.y = std::max(d.pos.y, d.patrolA.y);
 
             if (d.fleeTimer <= 0.0f) {
                 d.state = DogState::Idle;

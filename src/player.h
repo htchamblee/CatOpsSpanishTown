@@ -19,7 +19,8 @@ glm::vec3 grimeColor(Grime g);
 struct PlayerInput {
     glm::vec2 move{0.0f};      // x = strafe right, y = forward (camera relative)
     bool sprint = false;
-    bool sprintToggled = false;  // set when shift is pressed this frame for toggle behavior
+    bool shiftPressedThisFrame = false;  // shift went down this frame (edge detect)
+    bool shiftReleasedThisFrame = false; // shift went up this frame (edge detect)
     bool crouchHeld = false;   // Ctrl (hold)
     bool crouchToggle = false; // C (toggle) - pressed this frame
     bool jump = false;         // pressed this frame

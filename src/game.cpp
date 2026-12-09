@@ -151,7 +151,8 @@ PlayerInput Game::gatherInput(bool first) {
     if (input_.down(GLFW_KEY_A)) in.move.x -= 1.0f;
     if (glm::length(in.move) > 1.0f) in.move = glm::normalize(in.move);
     in.sprint = input_.down(GLFW_KEY_LEFT_SHIFT) || input_.down(GLFW_KEY_RIGHT_SHIFT);
-    in.sprintToggled = input_.pressed(GLFW_KEY_LEFT_SHIFT) || input_.pressed(GLFW_KEY_RIGHT_SHIFT);
+    in.shiftPressedThisFrame = input_.pressed(GLFW_KEY_LEFT_SHIFT) || input_.pressed(GLFW_KEY_RIGHT_SHIFT);
+    in.shiftReleasedThisFrame = !in.sprint && in.shiftPressedThisFrame;
     in.crouchHeld = input_.down(GLFW_KEY_LEFT_CONTROL) || input_.down(GLFW_KEY_RIGHT_CONTROL);
     in.crouchToggle = first && input_.pressed(GLFW_KEY_C);
     in.jump = first && input_.pressed(GLFW_KEY_SPACE);
