@@ -641,8 +641,8 @@ void Renderer::drawFrame(const FrameParams& fp) {
     pc.viewProj = fp.viewProj;
     pc.camPos = glm::vec4(fp.camPos, 1.0f);
     pc.sunDir = glm::vec4(glm::normalize(fp.sunDir), 0.0f);
-    pc.params = glm::vec4(fp.time, fp.fogDensity, 0.0f, srgb_ ? 1.0f : 0.0f);
-    pc.sky = glm::vec4(fp.skyColor, 1.0f);
+    pc.params = glm::vec4(fp.time, fp.fogDensity, fp.lampIntensity, srgb_ ? 1.0f : 0.0f);
+    pc.sky = glm::vec4(fp.skyColor, 0.0f);   // sky.w = isUI flag (0 = normal)
     const VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDeviceSize zero = 0;
 
@@ -668,7 +668,7 @@ void Renderer::drawFrame(const FrameParams& fp) {
         ortho[3][1] = -1.0f;
         PushConstants ui = pc;
         ui.viewProj = ortho;
-        ui.params.z = 1.0f;
+        ui.sky.w = 1.0f;   // sky.w = isUI flag (1 = UI mode)
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeUI_);
         vkCmdPushConstants(cmd, pipelineLayout_, stages, 0, sizeof(ui), &ui);
         vkCmdDraw(cmd, uCount, 1, uFirst, 0);

@@ -59,7 +59,7 @@ void main() {
     // ---- Unlit / special transparent materials ---------------------------
     if (vMat == MAT_UNLIT) {
         vec3 c = base;
-        if (pc.params.z < 0.5) c = applyFog(c);
+        if (pc.sky.w < 0.5f) c = applyFog(c);   // sky.w = isUI flag (moved from params.z)
         outColor = vec4(encodeOut(c), alpha);
         return;
     }
@@ -72,10 +72,33 @@ void main() {
         float nightFactor = smoothstep(0.1f, -0.3f, pc.sunDir.y);
         float d = length(vUV - 0.5) * 2.0;
         float a = alpha * smoothstep(1.0, 0.0, d);
-        // Debug: always output bright yellow at night to verify shader runs.
-        float nightGlow = 0.1f + nightFactor * 8.0f;
-        float radialFalloff = 1.0f - smoothstep(0.0f, 0.5f, d);
-        outColor = vec4(encodeOut(base * nightGlow * radialFalloff), a);
+        // Compute normal for specular highlight in day mode.
+        vec3 N_glow = normalize(vNormal);
+        vec3 V_glow = normalize(pc.camPos.xyz - vWorld);
+        // Clear glass globe during day: tinted, reflective, with subtle internal reflection.
+        // Emissive glow at night: bright yellow lamp light.
+        float circleMask = 1.0f;
+        if (a < 0.9f) circleMask = 1.0f - smoothstep(0.0f, 0.4f, d);
+        float nightGlow = 2.0f;
+        float radialFalloff = 1.0f - smoothstep(0.0f, 10.0f, d);
+        
+        if (pc.sunDir.y > 0.0f) {
+            // ---- Day mode: clear glass globe ------------------------------------
+            // Clear glass: nearly transparent center, reflective edges (Fresnel effect).
+            // Glass edge brightness from sun direction for visibility.
+            float sunTerm = max(pc.sunDir.y, 0.0f);
+            vec3 glassEdge = vec3(0.8f, 0.85f, 0.95f) * sunTerm;
+            // Edge highlight: brighter at perimeter, transparent at center.
+            float edge = smoothstep(0.8f, 1.0f, d);
+            vec3 dayColor = glassEdge * edge;
+            // Subtle internal reflection gradient.
+            float innerReflect = 0.08f * (1.0f - smoothstep(0.0f, 2.5f, d));
+            dayColor += vec3(0.85f, 0.9f, 0.97f) * innerReflect;
+            outColor = vec4(encodeOut(dayColor), 0.3f + 0.3f * (1.0f - edge));  // transparent center, slightly more opaque edges
+        } else {
+            // ---- Night mode: emissive lamp glow ---------------------------------
+            outColor = vec4(encodeOut(vec3(1.0, 0.95, 0.5) * nightGlow * radialFalloff * nightFactor), a * circleMask);
+        }
         return;
     }
     if (vMat == MAT_SMOKE) {
@@ -162,6 +185,25 @@ void main() {
     vec3 amb = mix(nightAmb, dayAmb, dayFactor);
 
     vec3 c = base * (amb * 0.62f + sunCol * ndl * 0.78f * dayFactor);
+
+    // ---- Point lights: street lamps (hardcoded positions) --------------------
+    // West strip utility poles at x ≈ -4.075, lamp heads at y = 2.62
+    // 6 lamps along z = {11, 41, 72, 106, 140, 166}
+    if (pc.params.z > 0.01f) {  // intensity > 0 means lights are on
+        const vec3 kLampPos = vec3(-4.075f, 2.62f, 0.0f);
+        const float lampZ[6] = float[](11.0f, 41.0f, 72.0f, 106.0f, 140.0f, 166.0f);
+        vec3 lampColor = vec3(1.0f, 0.85f, 0.55f);
+        for (int i = 0; i < 6; i++) {
+            vec3 lp = vec3(kLampPos.x, kLampPos.y, lampZ[i]);
+            vec3 toLamp = lp - vWorld;
+            float dist = length(toLamp);
+            float atten = 1.0f / (1.0f + 0.3f * dist + 0.1f * dist * dist);
+            vec3 Lp = normalize(toLamp);
+            float ndlP = max(dot(N, Lp), 0.0f);
+            c += lampColor * atten * pc.params.z * (ndlP * 0.5f + 0.15f);
+        }
+    }
+
     if (spec > 0.0) {
         vec3 H = normalize(L + V);
         c += sunCol * spec * pow(max(dot(N, H), 0.0), shininess) * ndl * dayFactor;

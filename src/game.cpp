@@ -27,22 +27,11 @@ static glm::vec3 computeSunDir(float dayTime) {
 
 static glm::vec3 computeSkyColor(float dayTime) {
     float elev = -cosf(dayTime * 2.0f * PI);
-    if (elev > 0.15f) {
-        float t = std::clamp((elev - 0.15f) / 0.85f, 0.0f, 1.0f);
-        glm::vec3 dawn(0.85f, 0.55f, 0.45f);
-        glm::vec3 day(0.45f, 0.6f, 0.88f);
-        return glm::mix(dawn, day, t);
-    } else if (elev > -0.1f) {
-        glm::vec3 dusk(0.7f, 0.35f, 0.35f);
-        glm::vec3 night(0.03f, 0.03f, 0.06f);
-        float t = std::clamp((elev + 0.1f) / 0.2f, 0.0f, 1.0f);
-        return glm::mix(night, dusk, t);
-    } else {
-        glm::vec3 night(0.03f, 0.03f, 0.06f);
-        glm::vec3 dusk(0.7f, 0.35f, 0.35f);
-        float t = std::clamp((elev + 0.3f) / 0.2f, 0.0f, 1.0f);
-        return glm::mix(night, dusk, t);
-    }
+    // Use same transition as dayFactor so sky and ambient dim together.
+    float t = std::clamp((elev + 0.08f) / 0.16f, 0.0f, 1.0f);
+    glm::vec3 night(0.03f, 0.03f, 0.06f);
+    glm::vec3 day(0.45f, 0.6f, 0.88f);
+    return glm::mix(night, day, t);
 }
 const float kFixedStep = 1.0f / 120.0f;
 } // namespace
@@ -293,7 +282,11 @@ void Game::render(float frameDt) {
     // Fog thicker at dawn/dusk (low sun angle)
     float sunElev = -cosf(dayTime_ * 2.0f * PI);
     float fogBoost = std::max(0.0f, 1.0f - sunElev * 2.0f); fp.fogDensity = kFog * (0.5f + fogBoost * 0.8f);
+    // Lamp intensity: bright at night (sun below horizon), dim during day
+    float lampIntensity = glm::smoothstep(-0.3f, 0.3f, -sunElev) * 3.0f;
     fp.time = time_;
+    fp.lampIntensity = lampIntensity;  // passed to shader as point light intensity
+    // sky.w = isUI flag: 0 for normal rendering, 1 for UI mode
     fp.opaque = &dynOpaque_.verts;
     fp.transparent = &dynTransparent_.verts;
     fp.ui = &ui_.verts;

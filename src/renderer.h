@@ -25,6 +25,7 @@ struct FrameParams {
     glm::vec3 skyColor{0.6f, 0.75f, 0.9f};
     float fogDensity = 0.002f;
     float time = 0.0f;
+    float lampIntensity = 0.0f;   // point light intensity, 0 = lamps off
     const std::vector<Vertex>* opaque = nullptr;
     const std::vector<Vertex>* transparent = nullptr;
     const std::vector<Vertex>* ui = nullptr;
