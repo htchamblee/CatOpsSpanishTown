@@ -19,14 +19,14 @@ const float kFog = 0.0016f;
 // Day/night cycle (full cycle = 240 real seconds).
 // Returns sun direction (y < 0 = below horizon = night) and sky color.
 static glm::vec3 computeSunDir(float dayTime) {
-    float angle = dayTime * 2.0f * PI - PI * 0.5f;
-    float elevation = sinf(angle);
-    glm::vec3 dir(sinf(angle) * 0.6f, elevation, -0.45f);
+    float angle = dayTime * 2.0f * PI;
+    float elevation = -sinf(angle);   // starts at -1 (night), peaks at 1 (noon)
+    glm::vec3 dir(-sinf(angle) * 0.6f, elevation, -0.45f);
     return glm::normalize(dir);
 }
 
 static glm::vec3 computeSkyColor(float dayTime) {
-    float elev = sinf(dayTime * 2.0f * PI - PI * 0.5f);
+    float elev = -sinf(dayTime * 2.0f * PI);
     if (elev > 0.15f) {
         float t = std::clamp((elev - 0.15f) / 0.85f, 0.0f, 1.0f);
         glm::vec3 dawn(0.85f, 0.55f, 0.45f);
@@ -290,7 +290,7 @@ void Game::render(float frameDt) {
     dbgPrintT += frameDt;
     if (dbgPrintT >= 1.0f) { dbgPrintT = 0.0f; std::printf("[daytime] dayTime=%.4f\n", dayTime_); }
     // Fog thicker at dawn/dusk (low sun angle)
-    float sunElev = sinf(dayTime_ * 2.0f * PI - PI * 0.5f);
+    float sunElev = -sinf(dayTime_ * 2.0f * PI);
     float fogBoost = std::max(0.0f, 1.0f - sunElev * 2.0f); fp.fogDensity = kFog * (0.5f + fogBoost * 0.8f);
     fp.time = time_;
     fp.opaque = &dynOpaque_.verts;

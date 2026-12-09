@@ -72,7 +72,10 @@ void main() {
         float nightFactor = smoothstep(0.1f, -0.3f, pc.sunDir.y);
         float d = length(vUV - 0.5) * 2.0;
         float a = alpha * smoothstep(1.0, 0.0, d);
-        outColor = vec4(encodeOut(base * (0.15f + nightFactor * (0.85f + 0.6f * (1.0f - d)))), a);
+        // Lamps glow brightly at night, dim during day.
+        float nightGlow = 0.15f + nightFactor * 2.5f;
+        float radialFalloff = 1.0f - smoothstep(0.0f, 0.5f, d);
+        outColor = vec4(encodeOut(base * nightGlow * radialFalloff), a);
         return;
     }
     if (vMat == MAT_SMOKE) {

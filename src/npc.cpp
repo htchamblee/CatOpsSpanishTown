@@ -140,7 +140,8 @@ void NpcSystem::update(float dt, float time, const glm::vec3& catPos, const Worl
             d.pos.y = std::max(d.pos.y, mapdim::kCurbTop);   // never below curb
             d.gaitPhase += dt * 12.0f;   // fast gait during flee
 
-            // Collision push-out from world boxes — checks XZ + Y overlap.
+            // Collision push-out from world boxes.
+            // Box convention: .mn.x/.mx.x = X range, .mn.z/.mx.z = Z range, .mn.y/.mx.y = Y height.
             const float dogR = 0.25f;   // generous dog radius (body + buffer)
             glm::vec2 cxz(d.pos.x, d.pos.z);
             // Dog's height range relative to its position.
@@ -150,14 +151,14 @@ void NpcSystem::update(float dt, float time, const glm::vec3& catPos, const Worl
                 // Y overlap: only collide if box spans the dog's height.
                 if (dogYMax <= bx.mn.y || dogYMin >= bx.mx.y) continue;
                 // XZ: test if circle-centre is inside the expanded box.
-                float bxMin[2] = { bx.mn.x - dogR, bx.mn.y - dogR };
-                float bxMax[2] = { bx.mx.x + dogR, bx.mx.y + dogR };
+                float bxMin[2] = { bx.mn.x - dogR, bx.mn.z - dogR };
+                float bxMax[2] = { bx.mx.x + dogR, bx.mx.z + dogR };
                 if (cxz.x > bxMin[0] && cxz.x < bxMax[0] &&
                     cxz.y > bxMin[1] && cxz.y < bxMax[1]) {
                     // Push out along the axis with smallest overlap.
                     float ox = std::min(bxMax[0] - cxz.x, cxz.x - bxMin[0]);
                     float oy = std::min(bxMax[1] - cxz.y, cxz.y - bxMin[1]);
-                    // Push direction: towards the expanded-box edge (not original).
+                    // Push direction: towards the expanded-box edge.
                     float midX = (bxMin[0] + bxMax[0]) * 0.5f;
                     float midZ = (bxMin[1] + bxMax[1]) * 0.5f;
                     if (ox < oy) {
