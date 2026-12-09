@@ -129,12 +129,12 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
         glm::vec2 f(in.camForward.x, in.camForward.z), r(in.camRight.x, in.camRight.z);
         wish = f * in.move.y + r * in.move.x;
         if (glm::length(wish) > 1.0f) wish = glm::normalize(wish);
-        // Shift press toggles sprinting; held keeps state, release does nothing.
-        if (in.sprint) {
+        // Shift press toggles sprinting; held and released do nothing.
+        if (in.sprint && !sprinting) {
             sprinting = true;
-        } else {
-            // Shift released this frame → toggle.
-            sprinting = !sprinting;
+        } else if (!in.sprint && sprinting) {
+            // Shift released while sprinting → toggle off.
+            sprinting = false;
         }
         if (in.jump && grounded) {
             // Space while pushing into a tree trunk = start climbing.
