@@ -72,8 +72,8 @@ void main() {
         float nightFactor = smoothstep(0.1f, -0.3f, pc.sunDir.y);
         float d = length(vUV - 0.5) * 2.0;
         float a = alpha * smoothstep(1.0, 0.0, d);
-        // Lamps glow brightly at night, dim during day.
-        float nightGlow = 0.15f + nightFactor * 2.5f;
+        // Lamps glow brightly at night; dim during day.
+        float nightGlow = 0.1f + nightFactor * 8.0f;
         float radialFalloff = 1.0f - smoothstep(0.0f, 0.5f, d);
         outColor = vec4(encodeOut(base * nightGlow * radialFalloff), a);
         return;
@@ -153,11 +153,12 @@ void main() {
 
     // Day/night ambient: sun elevation modulates brightness.
     // dayFactor = 1.0 at noon, 0.0 at midnight, smooth transition.
+    // Sharpened transition so dusk is a brief transition, not a second sunset.
     float sunElev = pc.sunDir.y;
-    float dayFactor = smoothstep(-0.15f, 0.3f, sunElev);
+    float dayFactor = smoothstep(-0.08f, 0.08f, sunElev);
     vec3 dayAmb = mix(gndAmb, skyAmb, N.y * 0.5 + 0.5);
-    // Night ambient brighter to simulate street-lamp lit streets.
-    vec3 nightAmb = mix(gndAmb * 0.7f, vec3(0.22f, 0.20f, 0.15f), N.y * 0.5 + 0.5);
+    // Night ambient: warm lamp-lit streets (not dark).
+    vec3 nightAmb = mix(gndAmb * 0.75f, vec3(0.25f, 0.22f, 0.15f), N.y * 0.5 + 0.5);
     vec3 amb = mix(nightAmb, dayAmb, dayFactor);
 
     vec3 c = base * (amb * 0.62f + sunCol * ndl * 0.78f * dayFactor);
