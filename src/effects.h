@@ -27,6 +27,13 @@ struct ToyMouse {
     bool resting = false;
 };
 
+struct DamageNumber {
+    glm::vec3 pos{};     // world position (floats upward)
+    float value = 0.0f;  // damage amount to display
+    float age = 0.0f;    // time since creation
+    float life = 1.5f;   // total lifetime before fading out
+};
+
 class Effects {
 public:
     void emit(const Particle& p) { if (particles_.size() < maxParticles_) particles_.push_back(p); }
@@ -39,6 +46,9 @@ public:
     void throwMouse(const glm::vec3& from, const glm::vec3& vel);
     // Returns how many resting toy mice the cat picked back up.
     int collectMice(const glm::vec3& catPos);
+
+    // Damage numbers (floating text).
+    void showDamage(const glm::vec3& pos, float amount);
 
     void update(float dt, const World& world);
     void buildOpaque(MeshBuilder& mb) const;
@@ -53,6 +63,7 @@ private:
     std::vector<Particle> particles_;
     size_t maxParticles_ = 2000;
     std::vector<ToyMouse> mice_;
+    std::vector<DamageNumber> damageNumbers_;
     uint32_t seed_ = 12345u;
     float rnd(float a, float b);
 };

@@ -106,6 +106,8 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
         buffs.grimeTime -= dt;
         if (buffs.grimeTime <= 0.0f) { buffs.grime = Grime::None; buffs.grimeTime = 0.0f; }
     }
+    // Attack cooldown decay.
+    attackCooldown_ = std::max(0.0f, attackCooldown_ - dt);
     float grimeAmt = buffs.grime == Grime::None ? 0.0f : std::clamp(buffs.grimeTime / 15.0f, 0.0f, 1.0f) * 0.9f;
     furNow = glm::mix(furBase, grimeColor(buffs.grime), grimeAmt);
 
@@ -115,13 +117,27 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
     glm::vec2 xz(pos.x, pos.z);
     float ceil = world.ceilingAbove(xz, kRadius * 0.9f, pos.y + 0.05f, pos.y + kStandH);
     bool blocked = ceil < pos.y + kStandH;
+    bool wasCrouching = crouching;
     crouching = !climbing && (wantCrouch || blocked);
     height = crouching ? kCrouchH : kStandH;
+
+    // Crouch/sprint interaction:
+    // - Crouching disables sprinting.
+    // - Releasing crouch (stand up) keeps sprint off → normal walk.
+    // - Pressing shift while crouched → clear crouch, start sprinting with lunge.
+    if (crouching && !wasCrouching) {
+        // Just crouched → disable sprinting.
+        sprinting = false;
+    } else if (!crouching && wasCrouching) {
+        // Just stood up → sprint off (normal walk), unless shift triggered lunge.
+        // (lunge sets sprinting=true below)
+        sprinting = false;
+    }
 
     glm::vec2 wish(0.0f);
     if (action != Action::None) {
         updateAction(dt, in);
-        sprinting = false;
+        // Don't reset sprinting preference when action starts — it persists.
         moveAndCollide(dt, glm::vec2(0.0f), world);
     } else if (climbing) {
         updateClimb(dt, in, world);
@@ -132,7 +148,16 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
         // Shift press edge: toggle sprinting only when shift goes from not-held to held.
         bool shiftDown = in.sprint;
         if (shiftDown && !shiftHeld_) {
-            sprinting = !sprinting;
+            if (crouching) {
+                // Lunge: clear crouch, start sprinting with speed boost.
+                crouchToggled = false;
+                crouching = false;
+                height = kStandH;
+                sprinting = true;
+                lungeSpeed_ = 8.0f;
+            } else {
+                sprinting = !sprinting;
+            }
         }
         shiftHeld_ = shiftDown;
         if (in.jump && grounded) {
@@ -204,7 +229,9 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
     float n = 0.0f;
     if (climbing) n = 0.25f * std::fabs(in.move.y);
     else if (grounded && action == Action::None) {
-        if (sprinting) n = 0.9f;
+        // Sprint effects only when actually moving (not idle or crouched).
+        bool isSprinting = sprinting && speedNow_ > 0.1f && !crouching;
+        if (isSprinting) n = 0.9f;
         else if (crouching) n = 0.08f * std::min(1.0f, speedNow_ / kSneak);
         else n = 0.3f * std::min(1.0f, speedNow_ / kWalk);
         if (speedNow_ > 0.1f) {
@@ -216,6 +243,12 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
     if (evLanded) landNoise_ = std::max(landNoise_, std::min(1.0f, evLandSpeed / 8.0f));
     noise = std::clamp(std::max(n, landNoise_), 0.0f, 1.0f);
 
+    // Decay lunge speed boost.
+    if (lungeSpeed_ > 0.0f) {
+        lungeSpeed_ -= dt * 8.0f;
+        if (lungeSpeed_ < 0.0f) lungeSpeed_ = 0.0f;
+    }
+
     visualOffset_ *= std::exp(-dt * 14.0f);
 }
 
@@ -223,6 +256,8 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
 void Player::moveAndCollide(float dt, const glm::vec2& wishIn, const World& world) {
     glm::vec2 wish = wishIn;
     float speed = crouching ? kSneak : (sprinting ? kSprint : kWalk);
+    // Lunge: temporary speed override when lunging out of crouch.
+    if (lungeSpeed_ > 0.01f) speed = lungeSpeed_;
     speed *= stats.speedMult;
     glm::vec2 tangent(-wallNormal_.y, wallNormal_.x);
     if (wallPress) {
@@ -232,7 +267,12 @@ void Player::moveAndCollide(float dt, const glm::vec2& wishIn, const World& worl
     glm::vec2 target = wish * speed;
     float accel = grounded ? (sprinting ? 9.0f : 14.0f) : 2.5f;
     glm::vec2 hv(vel.x, vel.z);
-    hv += (target - hv) * (1.0f - std::exp(-accel * dt));
+    // Lunge: instant speed burst, no smoothing.
+    if (lungeSpeed_ > 0.01f && glm::length(wish) > 0.1f) {
+        hv = target;
+    } else {
+        hv += (target - hv) * (1.0f - std::exp(-accel * dt));
+    }
     if (wallPress) hv -= wallNormal_ * 0.3f;   // stay glued to the wall
 
     if (glm::length(wish) > 0.1f) {
@@ -411,7 +451,9 @@ void Player::updateAction(float dt, const PlayerInput& in) {
 void Player::updateStats(float dt) {
     float baseline = buffs.catnip > 0.0f ? 85.0f : (buffs.cool > 0.0f ? 10.0f : 20.0f);
     float& a = stats.adrenaline;
-    if (sprinting) a += 9.0f * dt;
+    // Sprint adrenaline only when actually moving (not idle or crouched).
+    bool isSprinting = sprinting && speedNow_ > 0.1f && !crouching;
+    if (isSprinting) a += 9.0f * dt;
     else {
         float rate = buffs.catnip > 0.0f ? 0.8f : 0.12f;
         a += (baseline - a) * (1.0f - std::exp(-dt * rate));
@@ -449,7 +491,7 @@ void Player::updateVisibility(const World& world) {
     if (climbing) val *= 1.1f;
     else if (!grounded) val *= 1.2f;
     else if (action == Action::Smoking) val *= 1.05f;   // ember + smoke plume
-    else if (sprinting) val *= 1.35f;
+    else if (sprinting && speedNow_ > 0.1f && !crouching) val *= 1.35f;
     else if (crouching) val *= speedNow_ > 0.1f ? 0.6f : 0.5f;
     else val *= speedNow_ > 0.1f ? 0.95f : 0.85f;
 
@@ -491,7 +533,7 @@ CatPose Player::pose() const {
         P.bodyPitch = std::clamp(vel.y * 0.08f, -0.4f, 0.4f);
         P.hipHeight = 0.16f;
         P.tailUp = 0.5f;
-    } else if (sprinting) {
+    } else if (sprinting && speedNow_ > 0.1f && !crouching) {
         P.gallop = true;
         P.stride = 0.11f;
         P.lift = 0.05f;

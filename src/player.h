@@ -102,6 +102,9 @@ public:
     glm::vec3 furBase{0.85f, 0.52f, 0.22f};   // ginger tabby
     glm::vec3 furNow{0.85f, 0.52f, 0.22f};
 
+    // Combat
+    float attackCooldown_ = 0.0f;  // seconds remaining until next attack allowed
+
     static constexpr float kSmokeDuration = 7.0f;
     static constexpr float kScratchDuration = 1.8f;
     static constexpr float kPickDuration = 2.2f;
@@ -123,6 +126,7 @@ private:
     float time_ = 0.0f;
     float landNoise_ = 0.0f;
     bool shiftHeld_ = false;  // shift key state from previous frame (edge detect)
+    float lungeSpeed_ = 0.0f; // temporary speed boost when lunging out of crouch
     glm::vec3 visualOffset_{0.0f};   // smooths discontinuities (step-ups, mantles)
 };
 

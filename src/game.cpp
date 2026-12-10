@@ -195,6 +195,19 @@ void Game::update(float dt, bool first) {
     inventory_.update(dt, ctx);
     npc_.update(dt, time_, player_.pos, world_);
     npc_.reactToCat(player_.pos, glm::length(player_.vel), player_.noise);
+
+    // Left-click basic attack: claw swipe in a 45° arc.
+    if (input_.mousePressed(GLFW_MOUSE_BUTTON_LEFT) && player_.attackCooldown_ <= 0.0f && player_.canAct()) {
+        player_.attackCooldown_ = 0.3f;
+        float damage = npc_.checkAttack(player_.pos, player_.yaw, player_.stats.attackMult);
+        if (damage > 0.0f) {
+            // Show damage number at the hit position.
+            effects_.showDamage(npc_.lastHitPos() + glm::vec3(0.0f, 0.4f, 0.0f), damage);
+            // Emit hit particles at the impact point.
+            effects_.dustBurst(npc_.lastHitPos(), glm::vec3(0.9f, 0.4f, 0.15f));
+        }
+    }
+
     pendingLight_ |= player_.evLightUp;
     pendingExhale_ |= player_.evExhale;
     if (player_.evLanded && player_.evLandSpeed > 4.0f)
@@ -244,7 +257,7 @@ void Game::render(float frameDt) {
         wispAccum_ += frameDt * 14.0f;
         while (wispAccum_ >= 1.0f) { effects_.smokeWisp(att.cigTip); wispAccum_ -= 1.0f; }
         glm::vec3 ember = glm::mix(glm::vec3(1.0f, 0.3f, 0.05f), glm::vec3(1.0f, 0.7f, 0.25f), pose.ember);
-        dynTransparent_.billboard(att.cigTip, camRight, camUp, 0.01f + 0.012f * pose.ember, glm::vec4(ember, 0.85f), MAT_GLOW);
+        dynTransparent_.billboard(att.cigTip, camRight, camUp, 0.01f + 0.012f * pose.ember, glm::vec4(ember, 0.85f), MAT_EMBER);
     }
     if (pendingLight_) { effects_.lighterSpark(att.cigTip); pendingLight_ = false; }
     if (pendingExhale_) { effects_.smokePuff(att.mouth, glm::normalize(catFwd + glm::vec3(0, 0.6f, 0))); pendingExhale_ = false; }

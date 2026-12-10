@@ -33,6 +33,10 @@ struct Dog {
     float barkTimer = 0.0f; // seconds until next possible bark
     bool alerted = false;
     float tailWag = 0.0f;   // visual tail angle offset
+
+    // Combat
+    float armorRating = 0.6f;   // 0 = perfect armor, 1 = no armor
+    float hitTimer = 0.0f;      // seconds remaining for hit flash
 };
 
 class NpcSystem {
@@ -49,10 +53,20 @@ public:
     // Trigger flee for dogs within range of the cat.
     void reactToCat(const glm::vec3& catPos, float catSpeed, float catNoise);
 
+    // Check if the cat's basic attack (45° arc, 0.2m range) hits any dogs.
+    // Returns total damage dealt; also triggers flee and hit flash on hit dogs.
+    float checkAttack(const glm::vec3& catPos, float catYaw, float attackMult);
+
+    // Accessors for the last attack result (set by checkAttack).
+    float lastDamageDealt() const { return lastDamageDealt_; }
+    const glm::vec3& lastHitPos() const { return lastHitPos_; }
+
     size_t count() const { return dogs_.size(); }
 
 private:
     std::vector<Dog> dogs_;
+    float lastDamageDealt_ = 0.0f;   // damage dealt by last attack (for caller)
+    glm::vec3 lastHitPos_{};         // hit position for last attack (for caller)
 };
 
 // Build a procedural tan/brown dog mesh into the MeshBuilder.

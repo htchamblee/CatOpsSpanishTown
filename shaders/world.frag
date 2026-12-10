@@ -26,7 +26,7 @@ layout(location = 0) out vec4 outColor;
 const int MAT_FLAT = 0, MAT_GRASS = 1, MAT_ASPHALT = 2, MAT_CONCRETE = 3, MAT_SIDING = 4,
           MAT_WOOD = 5, MAT_BRICK = 6, MAT_FUR = 7, MAT_LEAVES = 8, MAT_UNLIT = 9,
           MAT_GLASS = 10, MAT_PAINT = 11, MAT_SMOKE = 12, MAT_SHADOW = 13, MAT_ROOF = 14,
-          MAT_DIRT = 15, MAT_GLOW = 16, MAT_BLADE = 17, MAT_METAL = 18;
+          MAT_DIRT = 15, MAT_GLOW = 16, MAT_BLADE = 17, MAT_METAL = 18, MAT_EMBER = 19;
 
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -99,6 +99,18 @@ void main() {
             // ---- Night mode: emissive lamp glow ---------------------------------
             outColor = vec4(encodeOut(vec3(1.0, 0.95, 0.5) * nightGlow * radialFalloff * nightFactor), a * circleMask);
         }
+        return;
+    }
+    if (vMat == MAT_EMBER) {
+        // Always-bright ember glow for billboard particles (cigarette ember, lighter sparks, catnip sparkles).
+        // Unlike MAT_GLOW (lamp heads), this material does not switch to glass mode during day.
+        float d = length(vUV - 0.5) * 2.0;
+        float a = alpha * smoothstep(1.0, 0.0, d);
+        float nightFactor = smoothstep(0.1f, -0.3f, pc.sunDir.y);
+        float radialFalloff = 1.0f - smoothstep(0.0f, 10.0f, d);
+        // Warm ember color, bright at night, slightly dimmer but still visible by day.
+        vec3 emberColor = vec3(1.0f, 0.85f, 0.4f) * (0.6f + 0.4f * nightFactor) * radialFalloff;
+        outColor = vec4(encodeOut(emberColor), a);
         return;
     }
     if (vMat == MAT_SMOKE) {

@@ -45,13 +45,13 @@ void buildDogMesh(MeshBuilder& mb, const glm::vec3& pos, float yaw,
     // ---- Head: ellipsoid attached to front of body --------------------------
     {
         const float headY = 0.24f * S;    // head centre above feet
-        glm::vec3 headLocal = glm::vec3(0.24f * S, headY, 0);
+        glm::vec3 headLocal = glm::vec3(0, headY, 0.24f * S);
         glm::vec3 headCenter = xf(headLocal);
         // Head sits slightly overlapping body front.
         mb.ellipsoid(glm::translate(glm::mat4(1.0f), pos + headCenter),
                      glm::vec3(0.08f, 0.08f, 0.1f) * S, color, MAT_FUR, 10, 8);
         // Nose: small ellipsoid at tip of snout.
-        glm::vec3 noseLocal = headLocal + glm::vec3(0.06f * S, -0.01f * S, 0);
+        glm::vec3 noseLocal = glm::vec3(0, headY - 0.01f * S, 0.30f * S);
         mb.ellipsoid(glm::translate(glm::mat4(1.0f), pos + xf(noseLocal)),
                      glm::vec3(0.03f, 0.03f, 0.04f) * S, vec3ToColor(DOG_NOSE), MAT_FLAT);
     }
@@ -59,14 +59,14 @@ void buildDogMesh(MeshBuilder& mb, const glm::vec3& pos, float yaw,
     // ---- Ears: two small flat pyramids on top of head -----------------------
     {
         const float earY = 0.30f * S;
-        glm::vec3 tipL = xf(glm::vec3(0.20f * S, earY,  0.05f * S));
-        glm::vec3 tipR = xf(glm::vec3(0.20f * S, earY, -0.05f * S));
-        glm::vec3 tipT = xf(glm::vec3(0.24f * S, earY + 0.04f * S, 0.03f * S));
+        glm::vec3 tipL = xf(glm::vec3( 0.05f * S, earY,  0.20f * S));
+        glm::vec3 tipR = xf(glm::vec3(-0.05f * S, earY,  0.20f * S));
+        glm::vec3 tipT = xf(glm::vec3(0, earY + 0.04f * S, 0.24f * S));
         mb.triangle(pos + tipL, pos + tipT, pos + tipR, color, mat);
 
-        glm::vec3 tipL2 = xf(glm::vec3(0.20f * S, earY, -0.05f * S));
-        glm::vec3 tipR2 = xf(glm::vec3(0.20f * S, earY, -0.02f * S));
-        glm::vec3 tipT2 = xf(glm::vec3(0.24f * S, earY + 0.04f * S, -0.02f * S));
+        glm::vec3 tipL2 = xf(glm::vec3(-0.05f * S, earY,  0.20f * S));
+        glm::vec3 tipR2 = xf(glm::vec3(-0.02f * S, earY,  0.20f * S));
+        glm::vec3 tipT2 = xf(glm::vec3(0, earY + 0.04f * S, 0.20f * S));
         mb.triangle(pos + tipL2, pos + tipT2, pos + tipR2, color, mat);
     }
 
@@ -96,11 +96,11 @@ void buildDogMesh(MeshBuilder& mb, const glm::vec3& pos, float yaw,
     // ---- Tail: short tapered cylinder, wagging -------------------------------
     {
         const float tailY = 0.16f * S;
-        glm::vec3 tailBaseLocal = glm::vec3(-0.22f * S, tailY, 0);
+        glm::vec3 tailBaseLocal = glm::vec3(0, tailY, -0.22f * S);
         glm::vec3 tailBase = xf(tailBaseLocal);
         // Tail swings side to side with a small upward arc.
         float wag = sinf(tailAngle * 10.0f) * 0.3f;
-        glm::vec3 tailDirLocal = glm::vec3(-0.10f * S, 0.08f * S + wag * 0.04f * S, 0);
+        glm::vec3 tailDirLocal = glm::vec3(wag * 0.04f * S, 0.08f * S, -0.10f * S);
         glm::vec3 tailEndLocal = tailBaseLocal + tailDirLocal;
         glm::vec3 tailEnd = xf(tailEndLocal);
         mb.limb(pos + tailBase, pos + tailEnd,
@@ -126,6 +126,9 @@ void NpcSystem::update(float dt, float time, const glm::vec3& catPos, const Worl
     dt = std::min(dt, 0.05f);
 
     for (Dog& d : dogs_) {
+        // Decay hit flash timer for all dogs.
+        d.hitTimer = std::max(0.0f, d.hitTimer - dt);
+
         // ------------------------------------------------------------------ Flee
         if (d.state == DogState::Flee) {
             d.fleeTimer -= dt;
@@ -136,6 +139,8 @@ void NpcSystem::update(float dt, float time, const glm::vec3& catPos, const Worl
                 horizFlee = glm::normalize(horizFlee);
                 d.pos.x += horizFlee.x * d.speed * 1.8f * dt;
                 d.pos.z += horizFlee.z * d.speed * 1.8f * dt;
+                // Face the flee direction.
+                d.yaw = std::atan2(horizFlee.x, horizFlee.z);
             }
             d.pos.y = std::max(d.pos.y, mapdim::kCurbTop);   // never below curb
             d.gaitPhase += dt * 12.0f;   // fast gait during flee
@@ -173,7 +178,7 @@ void NpcSystem::update(float dt, float time, const glm::vec3& catPos, const Worl
 
             if (d.fleeTimer <= 0.0f) {
                 d.state = DogState::Idle;
-                d.barkTimer = 2.0f + time;   // calm down before barking again
+                d.barkTimer = 2.0f;   // calm down for 2 seconds before barking again
             }
             continue;
         }
@@ -241,6 +246,44 @@ void NpcSystem::update(float dt, float time, const glm::vec3& catPos, const Worl
     }
 }
 
+float NpcSystem::checkAttack(const glm::vec3& catPos, float catYaw, float attackMult) {
+    const float kRange = 1.5f;
+    const float kHalfArc = glm::pi<float>() / 4.0f;  // 45 degrees
+    const glm::vec3 catForward(std::sin(catYaw), 0.0f, std::cos(catYaw));
+
+    for (Dog& d : dogs_) {
+        // Compute 2D direction from cat to dog.
+        glm::vec3 toDog(d.pos.x - catPos.x, 0.0f, d.pos.z - catPos.z);
+        float dist = glm::length(toDog);
+
+        // Out of range.
+        if (dist > kRange || dist < 1e-4f) continue;
+
+        // Check angle: is the dog within the 45° arc centered on cat's facing direction?
+        glm::vec3 dir = toDog / dist;
+        float cosAngle = glm::clamp(glm::dot(catForward, dir), -1.0f, 1.0f);
+        float angle = std::acos(cosAngle);
+
+        if (angle > kHalfArc) continue;
+
+        // Dog is in range and within the arc — calculate damage.
+        float damage = 1.0f * attackMult * d.armorRating;
+
+        // Apply damage: trigger flee, hit flash.
+        d.state = DogState::Flee;
+        d.fleeDir = glm::vec3(d.pos.x - catPos.x, 0.0f, d.pos.z - catPos.z);
+        d.fleeTimer = 4.0f;
+        d.hitTimer = 0.3f;
+
+        // Return the damage dealt (caller will show damage number).
+        lastDamageDealt_ = damage;
+        lastHitPos_ = catPos + catForward * dist * 0.5f;
+        return damage;
+    }
+    lastDamageDealt_ = 0.0f;
+    return 0.0f;
+}
+
 void NpcSystem::reactToCat(const glm::vec3& catPos, float catSpeed, float catNoise) {
     for (Dog& d : dogs_) {
         // Use XZ distance (ignore height difference — dog on porch, cat on street).
@@ -250,7 +293,7 @@ void NpcSystem::reactToCat(const glm::vec3& catPos, float catSpeed, float catNoi
             d.fleeDir = glm::vec3(d.pos.x - catPos.x, 0.0f, d.pos.z - catPos.z);
             d.fleeTimer = 4.0f;
             d.state = DogState::Flee;
-        } else if (dist < 3.0f && catNoise > 3.0f) {
+        } else if (dist < 3.0f && catNoise > 0.7f) {
             d.fleeDir = glm::vec3(d.pos.x - catPos.x, 0.0f, d.pos.z - catPos.z);
             d.fleeTimer = 3.0f;
             d.state = DogState::Flee;
@@ -266,8 +309,9 @@ void NpcSystem::reactToCat(const glm::vec3& catPos, float catSpeed, float catNoi
 void NpcSystem::buildOpaque(MeshBuilder& mb, float time) const {
     (void)time;
     for (const Dog& d : dogs_) {
-        glm::vec4 col(1.0f);
+        glm::vec4 col(vec3ToColor(DOG_COLOR));
         if (d.state == DogState::Alert) col = glm::vec4(0.9f, 0.5f, 0.15f, 1.0f);   // reddish when alert
+        else if (d.hitTimer > 0.0f) col = glm::vec4(1.0f, 0.3f, 0.1f, 1.0f);       // bright red flash when hit
         buildDogMesh(mb, d.pos, d.yaw, d.gaitPhase, d.tailWag, col, MAT_FUR);
     }
 }

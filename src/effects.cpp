@@ -1,10 +1,12 @@
 // effects.cpp
 #include "effects.h"
 #include "world.h"
+#include "text.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace catops {
 
@@ -51,7 +53,7 @@ void Effects::lighterSpark(const glm::vec3& at) {
         p.size0 = 0.012f;
         p.size1 = 0.004f;
         p.color = {1.0f, 0.7f, 0.25f, 1.0f};
-        p.mat = MAT_GLOW;
+        p.mat = MAT_EMBER;
         p.buoyancy = -3.0f;
         p.drag = 0.5f;
         emit(p);
@@ -63,7 +65,7 @@ void Effects::lighterSpark(const glm::vec3& at) {
     flame.size0 = 0.03f;
     flame.size1 = 0.02f;
     flame.color = {1.0f, 0.75f, 0.3f, 0.9f};
-    flame.mat = MAT_GLOW;
+    flame.mat = MAT_EMBER;
     emit(flame);
 }
 
@@ -75,7 +77,7 @@ void Effects::sparkle(const glm::vec3& at, const glm::vec3& color) {
     p.size0 = 0.018f;
     p.size1 = 0.0f;
     p.color = glm::vec4(color, 0.9f);
-    p.mat = MAT_GLOW;
+    p.mat = MAT_EMBER;
     emit(p);
 }
 
@@ -118,6 +120,17 @@ int Effects::collectMice(const glm::vec3& catPos) {
     return n;
 }
 
+void Effects::showDamage(const glm::vec3& pos, float amount) {
+    DamageNumber dn;
+    dn.pos = pos;
+    dn.value = amount;
+    dn.age = 0.0f;
+    dn.life = 1.5f;
+    if (damageNumbers_.size() < 64) {  // cap to prevent overflow
+        damageNumbers_.push_back(dn);
+    }
+}
+
 void Effects::update(float dt, const World& world) {
     const glm::vec3 wind(0.12f, 0.0f, 0.05f);   // gentle river breeze toward the east
     for (Particle& p : particles_) {
@@ -128,6 +141,15 @@ void Effects::update(float dt, const World& world) {
     }
     particles_.erase(std::remove_if(particles_.begin(), particles_.end(), [](const Particle& p) { return p.age >= p.life; }),
                      particles_.end());
+
+    // Damage numbers: float upward and fade.
+    for (DamageNumber& dn : damageNumbers_) {
+        dn.age += dt;
+        dn.pos.y += dt * 0.25f;  // float upward slowly
+    }
+    damageNumbers_.erase(std::remove_if(damageNumbers_.begin(), damageNumbers_.end(),
+                                        [](const DamageNumber& dn) { return dn.age >= dn.life; }),
+                         damageNumbers_.end());
 
     // Toy mice: simple ballistic projectile with axis-separated bounces.
     const float r = 0.04f;
@@ -191,6 +213,18 @@ void Effects::buildTransparent(MeshBuilder& mb, const glm::vec3& camPos, const g
         glm::vec4 c = p->color;
         c.a *= (1.0f - t) * std::min(1.0f, p->age * 8.0f + 0.2f);
         mb.billboard(p->pos, camRight, camUp, size, c, p->mat);
+    }
+
+    // Damage numbers: world-space text floating above hit targets.
+    for (const DamageNumber& dn : damageNumbers_) {
+        float t = dn.age / dn.life;
+        float alpha = (1.0f - t) * std::min(1.0f, dn.age * 10.0f + 0.1f);
+        // Round damage to integer for display.
+        char buf[16];
+        std::snprintf(buf, sizeof buf, "%.0f", dn.value);
+        // Render as world-space text facing the camera.
+        float px = 4.0f;  // font pixel size in world units
+        drawText(mb, dn.pos, camRight, -camUp, px, buf, glm::vec4(1.0f, 0.2f, 0.15f, alpha), MAT_UNLIT);
     }
 }
 
