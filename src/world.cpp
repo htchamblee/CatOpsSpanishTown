@@ -92,7 +92,7 @@ const Parcel kParcels[] = {
     // ---- East side of N 8th (even numbers), backing onto the N 9th lots ----
     {Street::EighthEast, 6.8f, 12.6f, 7.6f, 14.0f, HouseKind::Bungalow, 0x4F5B6B, "747", PF_FRONTGABLE | PF_FLAMINGOS},  // grey-blue corner Craftsman + flamingo flock
     {Street::EighthEast, 13.6f, 26.6f, 9.0f, 12.0f, HouseKind::Apartment, 0x9A4A3A, "742", 0},                          // brick apartments, arched entry
-    {Street::EighthEast, 33.0f, 38.4f, 9.6f, 17.0f, HouseKind::Bungalow, 0xC9B48A, "720", PF_RAISED | PF_AWNINGS | PF_DORMER},  // raised over a garage
+    {Street::EighthEast, 33.0f, 38.4f, 9.6f, 17.0f, HouseKind::Bungalow, 0xC9B48A, "720", PF_RAISED | PF_HIP, 0x3E4348},  // raised over a garage
     {Street::EighthEast, 39.0f, 45.6f, 10.4f, 16.0f, HouseKind::Bungalow, 0xB7AE86, "716", PF_SKIRT | PF_DORMER, 0x9A4A32},     // dormered Craftsman, terracotta roof
     {Street::EighthEast, 46.2f, 52.8f, 10.0f, 13.0f, HouseKind::Bungalow, 0xBFE0D2, "E-04", PF_HIP},                    // mint bungalow
     {Street::EighthEast, 53.4f, 60.0f, 12.6f, 8.0f, HouseKind::Bungalow, 0xC6DDE0, "E-05", PF_FRONTGABLE},              // pale green, front gable
@@ -432,10 +432,17 @@ void World::buildParcels(Rng& rng) {
                       {"ART STUDIO", "OPEN SATURDAYS"}, hexColor(0x1E2A3A), hexColor(0xF2D27A));
     }
 
-    // Parking beside / behind the two apartment blocks (Street View #20, #23, #24).
-    visual({28.0f, kCurbTop, 24.0f}, {44.0f, kCurbTop + 0.015f, 36.0f}, kAsphalt, MAT_ASPHALT);
-    buildCar({31.5f, kCurbTop + 0.015f, 30.0f}, true, hexColor(0xE8E8E8), 1);
-    buildCar({36.5f, kCurbTop + 0.015f, 30.0f}, false, hexColor(0x3A3D44), 0);
+    // Concrete parking lot between 742 and 720 (Street View #23): from the street, through
+    // a curb cut, back to a wooden fence, wrapping behind the apartments.
+    {
+        const float z0 = 26.6f * kMapScale + 0.1f, z1 = 33.0f * kMapScale - 0.15f, back = kMidBlockX - 2.2f;
+        visual({kPropLine, kCurbTop, z0}, {back, kCurbTop + 0.015f, z1}, kConcrete, MAT_CONCRETE);
+        visual({28.0f, kCurbTop, 24.0f}, {back, kCurbTop + 0.015f, z0}, kConcrete, MAT_CONCRETE);
+        visual({kRoadHalf, kCurbTop, z0 + 1.0f}, {kStripOuter, kCurbTop + 0.015f, z1 - 1.0f}, kConcrete, MAT_CONCRETE);   // curb cut
+        buildFence({back + 0.1f, kCurbTop, 24.0f}, {back + 0.1f, kCurbTop, z1}, 1.8f, FENCE_PRIVACY, kFenceWood);
+        buildCar({17.0f, kCurbTop + 0.015f, (z0 + z1) * 0.5f}, false, hexColor(0xEDEDED), 1);   // the white pickup
+        buildCar({31.5f, kCurbTop + 0.015f, 29.5f}, true, hexColor(0x3A3D44), 0);
+    }
     visual({kPropLine, kCurbTop, 82.5f}, {15.8f, kCurbTop + 0.015f, 93.5f}, kConcrete, MAT_CONCRETE);   // E-06's front lot
     buildCar({9.5f, kCurbTop + 0.015f, 86.0f}, true, hexColor(0x2E2E30), 0);
     buildCar({13.0f, kCurbTop + 0.015f, 89.5f}, false, hexColor(0x8FA3A0), 2);
@@ -526,17 +533,14 @@ World::HouseInfo World::buildShotgun(const Lot& lot, const HouseSpec& h, Rng& rn
 World::HouseInfo World::buildBungalow(const Lot& lot, const HouseSpec& h, Rng& rng) {
     const float PD = 2.4f;
     const float SB = h.front + PD, D = std::max(6.0f, h.depth - PD);
-    const bool raised = (h.flags & PF_RAISED) != 0, frontGable = (h.flags & PF_FRONTGABLE) != 0;
-    const float FH = kCurbTop + (raised ? 2.1f : 0.6f), WH = 3.0f;
+    if (h.flags & PF_RAISED) return buildRaised(lot, h, rng);
+    const bool frontGable = (h.flags & PF_FRONTGABLE) != 0;
+    const float FH = kCurbTop + 0.6f, WH = 3.0f;
     const float b0 = h.b0, b1 = h.b1, W = b1 - b0, bc = (b0 + b1) * 0.5f;
     glm::vec4 wall = h.wall, roof = pick(rng, kRoofPalette);
     if (h.roof) roof = hexColor(h.roof);
 
-    if (raised) {   // ground floor is a stuccoed base with a garage, as at 720
-        lotSolid(lot, SB, SB + D, kCurbTop, FH, b0, b1, hexColor(0xCDBFA3), MAT_CONCRETE);
-        float gb = bc + W * 0.22f;
-        lotVisual(lot, SB - 0.04f, SB, kCurbTop, kCurbTop + 1.9f, gb - 0.9f, gb + 0.9f, hexColor(0xE8E2D2), MAT_WOOD);
-    } else if ((h.flags & PF_SKIRT) || (!(h.flags & PF_PIERS) && rng.chance(0.55f)))
+    if ((h.flags & PF_SKIRT) || (!(h.flags & PF_PIERS) && rng.chance(0.55f)))
         lotSolid(lot, SB, SB + D, kCurbTop, FH, b0, b1, kBrick, MAT_BRICK);
     else
         for (int i = 0; i <= 3; ++i) {
@@ -769,12 +773,12 @@ void World::buildPorchRailing(const Lot& lot, float a, float b0, float b1, float
 
 // Front steps: enough ~18 cm risers to reach the porch (3 for a normal porch, a long
 // flight for a raised house like 720). Each riser is low enough for the cat to step.
-void World::buildSteps(const Lot& lot, float aFront, float b, float FH) {
+void World::buildSteps(const Lot& lot, float aFront, float b, float FH, float halfWidth) {
     const float rise = FH - kCurbTop, tread = 0.3f;
     const int n = std::max(3, int(std::ceil(rise / 0.18f)) - 1);   // treads below the porch floor
     for (int i = 0; i < n; ++i) {
         float topY = kCurbTop + rise * float(i + 1) / float(n + 1);
-        float hw = 0.6f - 0.003f * float(i);
+        float hw = halfWidth - 0.003f * float(i);
         lotSolid(lot, aFront - tread * float(n - i), aFront, kCurbTop, topY, b - hw, b + hw, kPorchWood, MAT_WOOD);
     }
 }
@@ -787,6 +791,96 @@ void World::buildAwnings(const Lot& lot, float a, float y, float b0, float b1) {
         float be = std::min(b + 0.2f, b1);
         mesh_.quad(lot.p(a, y, b), lot.p(a, y, be), lot.p(a - 0.7f, y - 0.45f, be), lot.p(a - 0.7f, y - 0.45f, b), cols[k & 1], MAT_FLAT);
     }
+}
+
+// ============================================================================
+// 720 (Street View #22, #23): living floor a full storey up over a stucco garage.
+// Straight stairs on the north (left, from the street) side of the porch run out
+// toward the sidewalk between stucco cheek walls that step down in three tiers with
+// flat caps - a favourite sunbathing ledge for real Spanish Town cats, and solid
+// here so ours can hop from tier to tier. Carriage-style garage doors, a brick
+// knee wall along the porch, a striped metal awning, hipped roof with a dormer.
+// ============================================================================
+World::HouseInfo World::buildRaised(const Lot& lot, const HouseSpec& h, Rng& rng) {
+    const float PD = 2.4f;
+    const float pa0 = h.front, SB = pa0 + PD, D = std::max(6.0f, h.depth - PD);
+    const float FH = kCurbTop + 2.1f, WH = 3.0f, TOP = FH + WH;
+    const float b0 = h.b0, b1 = h.b1, W = b1 - b0;
+    const glm::vec4 wall = h.wall, stucco = hexColor(0xCDBFA3), cap = hexColor(0xE6DCC4), trim = kTrim;
+    glm::vec4 roof = h.roof ? hexColor(h.roof) : pick(rng, kRoofPalette);
+
+    // Stair layout across the front (b0 = north side): outer wall | stairs | inner wall | garage.
+    const float ow0 = b0 - 0.05f, ow1 = b0 + 0.22f;
+    const float st0 = ow1, st1 = ow1 + 1.15f, sb = (st0 + st1) * 0.5f;
+    const float iw0 = st1, iw1 = st1 + 0.27f;
+
+    // Ground floor: stucco garage under the house and porch.
+    lotSolid(lot, pa0 + 0.35f, SB + D, kCurbTop, FH - 0.12f, b0, b1, stucco, MAT_CONCRETE);
+    const float gb = (iw1 + b1) * 0.5f;
+    lotVisual(lot, pa0 + 0.3f, pa0 + 0.35f, kCurbTop, kCurbTop + 2.0f, gb - 1.0f, gb + 1.0f, trim, MAT_FLAT);
+    lotVisual(lot, pa0 + 0.28f, pa0 + 0.35f, kCurbTop, kCurbTop + 1.92f, gb - 0.92f, gb + 0.92f, hexColor(0xE2DACA), MAT_WOOD);
+    lotVisual(lot, pa0 + 0.27f, pa0 + 0.35f, kCurbTop, kCurbTop + 1.92f, gb - 0.02f, gb + 0.02f, trim, MAT_FLAT);   // door split
+    for (float sgn : {-1.0f, 1.0f})   // small panes in each carriage door
+        lotVisual(lot, pa0 + 0.26f, pa0 + 0.35f, kCurbTop + 1.3f, kCurbTop + 1.75f, gb + sgn * 0.15f - (sgn > 0 ? 0.0f : 0.6f),
+                  gb + sgn * 0.15f + (sgn > 0 ? 0.6f : 0.0f), kGlass, MAT_GLASS);
+    lotVisual(lot, pa0 + 0.3f, pa0 + 0.35f, FH - 0.32f, FH - 0.2f, gb - 0.25f, gb + 0.25f, trim, MAT_FLAT);   // arched vent
+
+    // Porch: floor, brick knee wall, stucco columns up to the roof.
+    lotSolid(lot, pa0, SB, FH - 0.12f, FH, b0, b1, kPorchWood, MAT_WOOD);
+    lotSolid(lot, pa0, pa0 + 0.3f, FH, FH + 0.85f, iw1, b1 - 0.45f, kBrick, MAT_BRICK);
+    lotSolid(lot, pa0, pa0 + 0.45f, kCurbTop, TOP, b1 - 0.45f, b1, stucco, MAT_CONCRETE);            // south corner column
+    lotSolid(lot, pa0, pa0 + 0.4f, FH + 0.75f, TOP, ow0, ow1 + 0.13f, stucco, MAT_CONCRETE);          // north column, on the stair wall
+    lotSolid(lot, pa0, pa0 + 0.4f, FH + 0.75f, TOP, iw0, iw1 + 0.1f, stucco, MAT_CONCRETE);           // column at the stair head
+    lotVisual(lot, pa0, SB, TOP - 0.25f, TOP, b0 - 0.05f, b1 + 0.05f, trim, MAT_FLAT);                 // porch beam / ceiling
+    buildAwnings(lot, pa0 + 0.15f, TOP - 0.3f, iw1 + 0.1f, b1 - 0.45f);
+
+    // Main floor and hipped roof (covering the porch too) with a dormer.
+    lotSolid(lot, SB, SB + D, FH, TOP, b0, b1, wall, MAT_SIDING);
+    for (float bb : {b0, b1})
+        lotVisual(lot, SB + D - 0.07f, SB + D + 0.07f, FH, TOP, bb - 0.07f, bb + 0.07f, trim, MAT_FLAT);
+    const float db = st1 + 0.9f, wb = b1 - 1.2f;
+    lotVisual(lot, SB - 0.05f, SB, FH, FH + 2.2f, db - 0.45f, db + 0.45f, hexColor(0x5A3A2A), MAT_WOOD);
+    lotVisual(lot, SB - 0.04f, SB, FH + 0.8f, FH + 2.2f, wb - 0.45f, wb + 0.45f, kGlass, MAT_GLASS);
+    for (float a = SB + 1.5f; a < SB + D - 1.0f; a += 3.0f) {
+        lotVisual(lot, a - 0.45f, a + 0.45f, FH + 0.8f, FH + 2.2f, b0 - 0.04f, b0, kGlass, MAT_GLASS);
+        lotVisual(lot, a - 0.45f, a + 0.45f, FH + 0.8f, FH + 2.2f, b1, b1 + 0.04f, kGlass, MAT_GLASS);
+    }
+    const float ridge = std::min(2.4f, W * 0.38f);
+    lotRoof(lot, pa0 - 0.45f, SB + D + 0.5f, TOP, b0 - 0.5f, b1 + 0.5f, ridge, false, true, roof, wall, 1.4f);
+    {   // hip dormer with louvres and a little window
+        const float dc = (b0 + b1) * 0.5f, d0 = pa0 + 0.9f, d1 = pa0 + 2.4f;
+        lotVisual(lot, d0, d1, TOP + 0.2f, TOP + 1.05f, dc - 1.1f, dc + 1.1f, wall, MAT_SIDING);
+        lotVisual(lot, d0 - 0.03f, d0, TOP + 0.35f, TOP + 0.9f, dc - 0.3f, dc + 0.3f, kGlass, MAT_GLASS);
+        for (float sgn : {-1.0f, 1.0f})
+            lotVisual(lot, d0 - 0.03f, d0, TOP + 0.35f, TOP + 0.9f, dc + sgn * 0.7f - 0.25f, dc + sgn * 0.7f + 0.25f, trim, MAT_WOOD);
+        lotRoof(lot, d0 - 0.25f, d1 + 0.2f, TOP + 1.05f, dc - 1.3f, dc + 1.3f, 0.55f, false, true, roof, wall, 0.0f);
+    }
+
+    // Stairs straight out toward the sidewalk, ~17.5 cm risers.
+    buildSteps(lot, pa0, sb, FH, (st1 - st0) * 0.5f);
+    const int n = std::max(3, int(std::ceil((FH - kCurbTop) / 0.18f)) - 1);
+    const float run = 0.3f * float(n), as = pa0 - run;
+    // Stepped cheek walls: three tiers per side, each with a slightly wider flat cap.
+    struct Tier { float a0, a1, top; };
+    const Tier tiers[3] = {{as - 0.12f, as + run * 0.34f, kCurbTop + 0.95f},
+                           {as + run * 0.34f, as + run * 0.68f, kCurbTop + 1.7f},
+                           {as + run * 0.68f, pa0 + 0.35f, FH + 0.75f}};
+    for (const glm::vec2& w : {glm::vec2(ow0, ow1), glm::vec2(iw0, iw1)}) {
+        for (const Tier& t : tiers) {
+            lotSolid(lot, t.a0, t.a1, kCurbTop, t.top - 0.07f, w.x, w.y, stucco, MAT_CONCRETE);
+            lotSolid(lot, t.a0 - 0.04f, t.a1 + 0.04f, t.top - 0.07f, t.top, w.x - 0.04f, w.y + 0.04f, cap, MAT_CONCRETE);
+        }
+        // Blue flower pots on the top tier, as in the photo.
+        glm::vec3 pot = lot.p((tiers[2].a0 + tiers[2].a1) * 0.5f - 0.2f, tiers[2].top, (w.x + w.y) * 0.5f);
+        mesh_.cylinder(glm::translate(glm::mat4(1.0f), pot), 0.11f, 0.14f, 0.22f, hexColor(0x2E5C9A), MAT_PAINT, 10);
+        mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), pot + glm::vec3(0, 0.3f, 0)), {0.2f, 0.15f, 0.2f}, hexColor(0x4E7A3A), MAT_LEAVES, 8, 5);
+    }
+
+    // Concrete walk to the stairs and the garage apron.
+    if (as > 0.05f) lotVisual(lot, 0.0f, as - 0.12f, kCurbTop, kCurbTop + 0.015f, st0, st1, kConcrete, MAT_CONCRETE);
+    lotVisual(lot, 0.0f, pa0 + 0.28f, kCurbTop, kCurbTop + 0.015f, iw1 + 0.1f, b1 - 0.1f, kConcrete, MAT_CONCRETE);
+    doors_.push_back({lot.p(SB - 0.4f, FH, db), lot.label, false});
+    return {as, SB + D, gb};
 }
 
 // ============================================================================

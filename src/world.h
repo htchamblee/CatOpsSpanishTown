@@ -231,11 +231,12 @@ private:
     HouseInfo buildApartment(const Lot& lot, const HouseSpec& h, Rng& rng);
     HouseInfo buildCottage(const Lot& lot, const HouseSpec& h, Rng& rng);
     HouseInfo buildCornerStore(const Lot& lot, const HouseSpec& h, Rng& rng);
+    HouseInfo buildRaised(const Lot& lot, const HouseSpec& h, Rng& rng);
     void buildAwnings(const Lot& lot, float a, float y, float b0, float b1);
     void buildVacant(const Lot& lot, Rng& rng);
     void buildPorchProps(const Lot& lot, float porchA0, float floorY, float b, Rng& rng);
     void buildPorchRailing(const Lot& lot, float a, float b0, float b1, float floorY, const glm::vec4& trim);
-    void buildSteps(const Lot& lot, float aFront, float b, float floorY);
+    void buildSteps(const Lot& lot, float aFront, float b, float floorY, float halfWidth = 0.6f);
     void buildFence(glm::vec3 a, glm::vec3 b, float h, int style, const glm::vec4& color);
     void buildLiveOak(const glm::vec3& base, float scale, Rng& rng);
     void buildCrapeMyrtle(const glm::vec3& base, Rng& rng);

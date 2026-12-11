@@ -202,7 +202,7 @@ Landmarks you can find, north to south:
 | Where | What |
 |---|---|
 | East side, at Spanish Town Rd | **747**, a grey-blue Craftsman with a white porch rail and a flock of about 15 pink flamingos; then the brick apartments at **742** |
-| East side | **720**, raised a storey over a garage with a tall front staircase; **716**, a dormered Craftsman with a terracotta roof |
+| East side | a concrete parking lot between 742 and 720; **720**, raised a storey over a stucco garage, with its stairs on the north side between stepped stucco cheek walls (the flat caps are a cat sunbathing spot, and you can hop up them); **716**, a dormered Craftsman with a terracotta roof |
 | West side | the cream raised corner house; a light-blue two-storey; **721**, green with iron railings, under the biggest live oak |
 | Mid-block | the red two-storey with galleries (W-07); the grey-green front-gabled house with red trim (W-08); the yellow house behind its wooden fence |
 | East side, mid-block | a second brick apartment block with a concrete front lot; **660**, with a metal roof and a historic marker |
