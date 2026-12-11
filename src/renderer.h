@@ -4,7 +4,8 @@
 //   * opaque       - depth test + write (static world and dynamic opaque meshes)
 //   * transparent  - depth test, no write, alpha blend (smoke, glows, shadows)
 //   * ui           - no depth, alpha blend, screen-space (debug overlay)
-// No descriptor sets: all per-draw data goes through 128 bytes of push constants.
+// Per-draw data goes through 128 bytes of push constants; one descriptor set holds a
+// small per-frame uniform buffer with the street lamps nearest the camera.
 #pragma once
 
 #include "mesh.h"
@@ -27,6 +28,7 @@ struct FrameParams {
     float fogDensity = 0.002f;
     float time = 0.0f;
     float lampIntensity = 0.0f;   // point light intensity, 0 = lamps off
+    const std::vector<glm::vec3>* lamps = nullptr;        // every street-lamp head in the world
     const std::vector<DrawItem>* staticDraws = nullptr;   // culled static-world draws (see cullScene)
     const std::vector<Vertex>* opaque = nullptr;
     const std::vector<Vertex>* transparent = nullptr;
@@ -49,6 +51,8 @@ public:
 private:
     static constexpr int kFramesInFlight = 2;
     static constexpr size_t kMaxDynamicVerts = 400000;   // per frame (~20 MB)
+    static constexpr int kMaxLamps = 12;                  // must match MAX_LAMPS in shaders/world.frag
+    static constexpr float kLampRange = 70.0f;            // lamps further than this from the camera are skipped
 
     struct PushConstants {
         glm::mat4 viewProj;
@@ -64,7 +68,16 @@ private:
         VkBuffer dynBuf = VK_NULL_HANDLE;
         VkDeviceMemory dynMem = VK_NULL_HANDLE;
         void* dynMapped = nullptr;
+        VkBuffer lampBuf = VK_NULL_HANDLE;   // LampBlock uniform buffer, persistently mapped
+        VkDeviceMemory lampMem = VK_NULL_HANDLE;
+        void* lampMapped = nullptr;
+        VkDescriptorSet lampSet = VK_NULL_HANDLE;
     };
+    struct LampBlock {          // std140: vec4 lamp[kMaxLamps]; ivec4 count
+        glm::vec4 lamp[kMaxLamps];
+        glm::ivec4 count;
+    };
+    void writeLamps(Frame& f, const FrameParams& fp);
 
     void createInstance(bool validation);
     void pickPhysicalDevice();
@@ -106,6 +119,8 @@ private:
 
     VkRenderPass renderPass_ = VK_NULL_HANDLE;
     VkPipelineLayout pipelineLayout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout lampSetLayout_ = VK_NULL_HANDLE;
+    VkDescriptorPool descPool_ = VK_NULL_HANDLE;
     VkPipeline pipeOpaque_ = VK_NULL_HANDLE, pipeTransparent_ = VK_NULL_HANDLE, pipeUI_ = VK_NULL_HANDLE;
 
     VkCommandPool cmdPool_ = VK_NULL_HANDLE;

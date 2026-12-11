@@ -6,7 +6,7 @@
 // from becoming a shopping mall. This prototype is just the cat, the street,
 // stealth, tools - and a cigarette.
 //
-// Usage: catops [--1080] [--fullscreen] [--validation] [--demo] [--frames N] [--spawn X Z YAW]
+// Usage: catops [--1080] [--fullscreen] [--validation] [--demo] [--frames N] [--spawn X Z YAW] [--time T]
 #include "game.h"
 
 #include <cstdio>
@@ -28,9 +28,11 @@ int main(int argc, char** argv) {
             opt.spawnZ = float(std::atof(argv[++i]));
             opt.spawnYawDeg = float(std::atof(argv[++i]));
         } else if (!std::strcmp(argv[i], "--particles") && i + 1 < argc) { opt.maxParticles = std::atoi(argv[++i]);
+        } else if (!std::strcmp(argv[i], "--time") && i + 1 < argc) {   // dev: start time of day, 0..1 (0 = midnight)
+            opt.startTime = float(std::atof(argv[++i]));
         }
         else if (!std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h")) {
-            std::printf("catops [--1080] [--fullscreen] [--validation] [--demo] [--frames N] [--spawn X Z YAW] [--particles N]\n");
+            std::printf("catops [--1080] [--fullscreen] [--validation] [--demo] [--frames N] [--spawn X Z YAW] [--time T] [--particles N]\n");
             return 0;
         } else {
             std::fprintf(stderr, "unknown option: %s\n", argv[i]);

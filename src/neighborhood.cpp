@@ -162,7 +162,9 @@ void World::buildGround() {
     // Beyond the mapped region: lawns and parkland to the horizon (Capitol grounds to the north-west).
     const float F = 900.0f;
     visual({-F, 0.0f, -F}, {kOsmX0, kCurbTop, F}, kGrass, MAT_GRASS);
-    visual({kOsmX0, 0.0f, -F}, {F, kCurbTop, kOsmZ0}, kGrass, MAT_GRASS);
+    visual({kOsmX0, 0.0f, -F}, {kI110West, kCurbTop, kOsmZ0}, kGrass, MAT_GRASS);   // I-110's corridor stays open
+    visual({kI110East, 0.0f, -F}, {F, kCurbTop, kOsmZ0}, kGrass, MAT_GRASS);
+    visual({kI110West, 0.0f, -F}, {kI110East, kCurbTop, -560.0f}, kGrass, MAT_GRASS);
     visual({kOsmX0, 0.0f, kOsmZ1}, {F, kCurbTop, F}, kGrass, MAT_GRASS);
     visual({260.0f, 0.0f, kOsmZ0}, {F, kCurbTop, kOsmZ1}, kGrass, MAT_GRASS);
 
@@ -498,8 +500,9 @@ void World::buildPavilion(const OsmBuilding& b) {
     }
 }
 
-// Wooden utility poles with three sagging wires, like 8th's.
-void World::buildPoleLine(float x, const std::vector<float>& zs) {
+// Wooden utility poles with three sagging wires, like 8th's, and cobra-head lights on
+// the poles listed in lampZs.
+void World::buildPoleLine(float x, const std::vector<float>& zs, const std::vector<float>& lampZs) {
     const glm::vec4 wood = hexColor(0x5E5143), wire = hexColor(0x1A1A1A);
     const float H = 10.0f;
     std::vector<glm::vec3> prevEnds;
@@ -520,7 +523,20 @@ void World::buildPoleLine(float x, const std::vector<float>& zs) {
                 }
             }
         prevEnds = ends;
+        if (std::find(lampZs.begin(), lampZs.end(), z) != lampZs.end()) buildCobraHead(b);
     }
+}
+
+// Ornamental lamp post (Capitol grounds): dark green post, lantern head.
+void World::buildLampPost(const glm::vec3& base) {
+    const glm::vec4 green = hexColor(0x23302A);
+    mesh_.cylinder(glm::translate(glm::mat4(1.0f), base), 0.16f, 0.16f, 0.5f, green, MAT_METAL, 8);
+    mesh_.cylinder(glm::translate(glm::mat4(1.0f), base + glm::vec3(0, 0.5f, 0)), 0.07f, 0.05f, 3.4f, green, MAT_METAL, 6);
+    collider(base - glm::vec3(0.12f, 0, 0.12f), base + glm::vec3(0.12f, 4.0f, 0.12f), glm::vec3(green), COL_SOLID);
+    const glm::vec3 head = base + glm::vec3(0, 4.15f, 0);
+    mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), head), {0.22f, 0.3f, 0.22f}, hexColor(0xFFF4D0), MAT_GLOW, 8, 5);
+    mesh_.cylinder(glm::translate(glm::mat4(1.0f), head + glm::vec3(0, 0.22f, 0)), 0.26f, 0.04f, 0.25f, green, MAT_METAL, 8);
+    lamps_.push_back(head);
 }
 
 // N 7th's street-level details from the Street View walk.
@@ -529,8 +545,8 @@ void World::buildSeventhStreet() {
     if (!s) return;
     const float westStrip = s->c - s->half - s->strip0 * 0.5f, eastStrip = s->c + s->half + s->strip1 * 0.5f;
     const float westProp = farEdge(*s, false), eastProp = farEdge(*s, true);
-    // Poles and wires down the west strip (#7, #8, #12).
-    buildPoleLine(westStrip, {10.0f, 43.0f, 76.0f, 109.0f, 142.0f, 175.0f, 208.0f});
+    // Poles and wires down the west strip (#7, #8, #12), cobra-head lights on every other pole.
+    buildPoleLine(westStrip, {10.0f, 43.0f, 76.0f, 109.0f, 142.0f, 175.0f, 208.0f}, {10.0f, 76.0f, 142.0f, 208.0f});
     // Seventh Street Park's frontage: iron fence between brick pillars, open gate, crape myrtles (#4).
     for (const OsmArea& a : kOsmAreas) {
         if (std::strcmp(a.name, "SEVENTH STREET PARK") != 0) continue;
@@ -647,38 +663,26 @@ void World::buildOsmStreetDressing(Rng& rng) {
 // Boundaries and landmarks
 // ============================================================================
 void World::buildBoundaries() {
-    // Invisible walls at the far sidewalks of N 5th (west), N 9th (east),
-    // State Capitol Dr (north) and North St (south).
-    // FUTURE(MAP): downtown, the Capitol grounds and the lakes beyond them.
+    // Invisible walls. South: North St's far sidewalk. East: N 9th's far sidewalk, north
+    // to the lake. West: N 5th's far sidewalk as far north as Spanish Town Rd; from there
+    // the Capitol's garden and grounds are open west to N 3rd St. North: beyond the
+    // south shore of Capitol Lake (the water itself stops the cat; see capitol.cpp).
+    // FUTURE(MAP): downtown south of the Capitol, and the lake's north shore.
     const OsmStreet* fifth = findStreet("North 5th Street");
-    const OsmStreet* capitol = findStreet("State Capitol Drive");
+    const OsmStreet* str = findStreet("Spanish Town Road");
     const float west = (fifth ? farEdge(*fifth, false) : kOsmX0) - 0.3f;
-    const float north = (capitol ? farEdge(*capitol, false) : kOsmZ0) - 0.3f;
+    const float strNorth = (str ? farEdge(*str, false) : -6.5f) - 0.3f;
+    const float farWest = -612.0f, north = -472.0f;
     const float east = kNinthX + kRoadHalf + kWalkW + 0.3f + 0.2f;
     const float south = L + kNorthStHalf + kCrossStrip + kWalkW + 0.3f;
     const glm::vec3 c(0.5f);
     const uint32_t f = COL_SOLID | COL_NO_CAMERA;
     collider({east, -5.0f, north - 1.0f}, {east + 1.0f, 30.0f, south + 1.0f}, c, f);
-    collider({west - 1.0f, -5.0f, north - 1.0f}, {west, 30.0f, south + 1.0f}, c, f);
-    collider({west - 1.0f, -5.0f, north - 1.0f}, {east + 1.0f, 30.0f, north}, c, f);
-    collider({west - 1.0f, -5.0f, south}, {east + 1.0f, 30.0f, south + 1.0f}, c, f);
-}
-
-void World::buildCapitol() {
-    // The Louisiana State Capitol (~137 m tower), north-west of Spanish Town at its
-    // OpenStreetMap position. Simplified massing: wings, base block, tower, lantern.
-    const glm::vec3 c(kCapitolX, 0.0f, kCapitolZ);
-    const glm::vec4 stone = hexColor(0xD9D2C0);
-    visual(c + glm::vec3(-45, 0, -25), c + glm::vec3(45, 22, 25), stone, MAT_FLAT);
-    visual(c + glm::vec3(-16, 0, -16), c + glm::vec3(16, 40, 16), stone, MAT_FLAT);
-    visual(c + glm::vec3(-11, 40, -11), c + glm::vec3(11, 105, 11), stone, MAT_FLAT);
-    visual(c + glm::vec3(-8, 105, -8), c + glm::vec3(8, 118, 8), stone, MAT_FLAT);
-    visual(c + glm::vec3(-5, 118, -5), c + glm::vec3(5, 128, 5), stone, MAT_FLAT);
-    mesh_.cylinder(glm::translate(glm::mat4(1.0f), c + glm::vec3(0, 128, 0)), 3.5f, 1.5f, 9.0f, stone, MAT_FLAT, 8);
-    for (int i = -2; i <= 2; ++i)   // vertical piers on the face toward Spanish Town (south-east)
-        for (float sx : {1.0f, -1.0f})
-            visual(c + glm::vec3(sx * 11.0f, 45.0f, float(i) * 3.5f - 0.5f), c + glm::vec3(sx * 11.3f, 100.0f, float(i) * 3.5f + 0.5f),
-                   hexColor(0x8C8676), MAT_FLAT);
+    collider({west - 1.0f, -5.0f, strNorth}, {west, 30.0f, south + 1.0f}, c, f);
+    collider({farWest - 1.0f, -5.0f, strNorth}, {west, 30.0f, strNorth + 1.0f}, c, f);
+    collider({farWest - 1.0f, -5.0f, north - 1.0f}, {farWest, 30.0f, strNorth + 1.0f}, c, f);
+    collider({farWest - 1.0f, -5.0f, north - 1.0f}, {east + 1.0f, 30.0f, north}, c, f);
+    collider({farWest - 1.0f, -5.0f, south}, {east + 1.0f, 30.0f, south + 1.0f}, c, f);
 }
 
 } // namespace catops

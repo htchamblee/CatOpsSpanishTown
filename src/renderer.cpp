@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
+#include <utility>
 
 // SPIR-V generated from shaders/*.vert|frag by glslangValidator --vn (see CMakeLists.txt).
 #include "world_frag.h"
@@ -68,6 +69,33 @@ void Renderer::init(GLFWwindow* window, bool enableValidation) {
         createBuffer(kMaxDynamicVerts * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, f.dynBuf, f.dynMem);
         VK_CHECK(vkMapMemory(device_, f.dynMem, 0, VK_WHOLE_SIZE, 0, &f.dynMapped));
+        createBuffer(sizeof(LampBlock), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, f.lampBuf, f.lampMem);
+        VK_CHECK(vkMapMemory(device_, f.lampMem, 0, VK_WHOLE_SIZE, 0, &f.lampMapped));
+        std::memset(f.lampMapped, 0, sizeof(LampBlock));
+    }
+
+    // One uniform-buffer descriptor set per frame in flight.
+    VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uint32_t(kFramesInFlight)};
+    VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    dpi.maxSets = uint32_t(kFramesInFlight);
+    dpi.poolSizeCount = 1;
+    dpi.pPoolSizes = &ps;
+    VK_CHECK(vkCreateDescriptorPool(device_, &dpi, nullptr, &descPool_));
+    for (Frame& f : frames_) {
+        VkDescriptorSetAllocateInfo dai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        dai.descriptorPool = descPool_;
+        dai.descriptorSetCount = 1;
+        dai.pSetLayouts = &lampSetLayout_;
+        VK_CHECK(vkAllocateDescriptorSets(device_, &dai, &f.lampSet));
+        VkDescriptorBufferInfo dbi{f.lampBuf, 0, sizeof(LampBlock)};
+        VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        w.dstSet = f.lampSet;
+        w.dstBinding = 0;
+        w.descriptorCount = 1;
+        w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        w.pBufferInfo = &dbi;
+        vkUpdateDescriptorSets(device_, 1, &w, 0, nullptr);
     }
 }
 
@@ -428,6 +456,18 @@ void Renderer::createPipelines() {
     VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     li.pushConstantRangeCount = 1;
     li.pPushConstantRanges = &pcr;
+    // Set 0, binding 0: the street lamps nearest the camera (fragment shader).
+    VkDescriptorSetLayoutBinding lb{};
+    lb.binding = 0;
+    lb.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    lb.descriptorCount = 1;
+    lb.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    VkDescriptorSetLayoutCreateInfo dli{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    dli.bindingCount = 1;
+    dli.pBindings = &lb;
+    VK_CHECK(vkCreateDescriptorSetLayout(device_, &dli, nullptr, &lampSetLayout_));
+    li.setLayoutCount = 1;
+    li.pSetLayouts = &lampSetLayout_;
     // TODO(TEXTURES): add a descriptor set layout with a combined image sampler here
     // and load PNGs with stb_image when real art arrives.
     VK_CHECK(vkCreatePipelineLayout(device_, &li, nullptr, &pipelineLayout_));
@@ -606,6 +646,31 @@ void Renderer::uploadScene(const StaticScene& sc) {
 }
 
 // ============================================================================
+// Street lamps: the shader lights each fragment from at most kMaxLamps point lights,
+// so each frame takes the lamps nearest the camera (within kLampRange).
+void Renderer::writeLamps(Frame& f, const FrameParams& fp) {
+    LampBlock block{};
+    if (fp.lamps && fp.lampIntensity > 0.01f) {
+        std::pair<float, glm::vec3> best[kMaxLamps];
+        int n = 0;
+        const float r2 = kLampRange * kLampRange;
+        for (const glm::vec3& p : *fp.lamps) {
+            glm::vec3 d = p - fp.camPos;
+            float d2 = d.x * d.x + d.z * d.z;
+            if (d2 > r2) continue;
+            if (n < kMaxLamps) best[n++] = {d2, p};
+            else {
+                int far = 0;
+                for (int i = 1; i < n; ++i) if (best[i].first > best[far].first) far = i;
+                if (d2 < best[far].first) best[far] = {d2, p};
+            }
+        }
+        for (int i = 0; i < n; ++i) block.lamp[i] = glm::vec4(best[i].second, 1.0f);
+        block.count = glm::ivec4(n, 0, 0, 0);
+    }
+    std::memcpy(f.lampMapped, &block, sizeof(block));
+}
+
 void Renderer::drawFrame(const FrameParams& fp) {
     Frame& f = frames_[frameIndex_];
     VK_CHECK(vkWaitForFences(device_, 1, &f.inFlight, VK_TRUE, UINT64_MAX));
@@ -615,6 +680,7 @@ void Renderer::drawFrame(const FrameParams& fp) {
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { recreateSwapchain(); return; }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) throw std::runtime_error("vkAcquireNextImageKHR failed");
     VK_CHECK(vkResetFences(device_, 1, &f.inFlight));
+    writeLamps(f, fp);
 
     // Stream dynamic geometry: [opaque | transparent | ui]
     auto* dst = static_cast<Vertex*>(f.dynMapped);
@@ -669,6 +735,7 @@ void Renderer::drawFrame(const FrameParams& fp) {
     const VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeOpaque_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout_, 0, 1, &f.lampSet, 0, nullptr);
     vkCmdPushConstants(cmd, pipelineLayout_, stages, 0, sizeof(pc), &pc);
     // Static world: indexed + instanced draws from the culled list. Plain chunk geometry
     // uses instance 0 (identity); everything else uses its instance range.
@@ -739,6 +806,9 @@ void Renderer::shutdown() {
         if (f.dynMapped) vkUnmapMemory(device_, f.dynMem);
         if (f.dynBuf) vkDestroyBuffer(device_, f.dynBuf, nullptr);
         if (f.dynMem) vkFreeMemory(device_, f.dynMem, nullptr);
+        if (f.lampMapped) vkUnmapMemory(device_, f.lampMem);
+        if (f.lampBuf) vkDestroyBuffer(device_, f.lampBuf, nullptr);
+        if (f.lampMem) vkFreeMemory(device_, f.lampMem, nullptr);
         if (f.imageAvailable) vkDestroySemaphore(device_, f.imageAvailable, nullptr);
         if (f.inFlight) vkDestroyFence(device_, f.inFlight, nullptr);
     }
@@ -749,6 +819,8 @@ void Renderer::shutdown() {
     for (VkPipeline p : {pipeOpaque_, pipeTransparent_, pipeUI_})
         if (p) vkDestroyPipeline(device_, p, nullptr);
     if (pipelineLayout_) vkDestroyPipelineLayout(device_, pipelineLayout_, nullptr);
+    if (descPool_) vkDestroyDescriptorPool(device_, descPool_, nullptr);
+    if (lampSetLayout_) vkDestroyDescriptorSetLayout(device_, lampSetLayout_, nullptr);
     if (renderPass_) vkDestroyRenderPass(device_, renderPass_, nullptr);
     if (cmdPool_) vkDestroyCommandPool(device_, cmdPool_, nullptr);
     vkDestroyDevice(device_, nullptr);

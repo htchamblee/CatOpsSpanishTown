@@ -59,7 +59,7 @@ constexpr float kMidBlockX = 46.3f;                       // rear line between 8
 constexpr float kLucillaZ0 = 86.3f, kLucillaZ1 = 91.3f;   // Lucilla Ln, west off Bungalow Ln
 constexpr float kI110West = 100.0f, kI110East = 156.0f;   // I-110 edges (x)
 // Utility poles down the west grass strip; cobra-head street lights on some of them.
-// The lamp heads are point lights in shaders/world.frag (kLampZ) - keep both lists in sync.
+// Lamp heads are collected in World::lamps() and lit by the renderer's lamp buffer.
 constexpr float kPoleX = -((kRoadHalf + 0.15f + kStripOuter) * 0.5f) - 0.2f;
 constexpr float kPoleZ[] = {12.0f, 45.0f, 77.0f, 107.0f, 137.0f, 177.0f, 212.0f};
 constexpr float kLampZ[] = {45.0f, 77.0f, 137.0f, 212.0f};
@@ -184,6 +184,12 @@ struct OsmOverride {
 };
 struct OsmArea { float x0, z0, x1, z1; int type; const char* name; };   // type 0 park/grass, 1 parking
 struct OsmTree { float x, z; };
+// Capitol grounds (capitol.cpp, data in osm_capitol.inc): free-form polylines and footprints.
+struct CapPoint { float x, z; };
+struct CapPath { int first, count; float half; int kind; const char* name; };   // kind 0 road, 1 footpath, 2 tree row, 3 shoreline
+struct CapTri { float x0, z0, x1, z1, x2, z2; };
+struct CapBuilding { float x0, z0, x1, z1; int levels, firstRect, rectCount; const char* name; };
+struct CapMonument { float x, z; int plaque; const char* name; };
 
 class World {
 public:
@@ -192,6 +198,8 @@ public:
     // GPU-ready static world: chunked, indexed, instanced (built at the end of build()).
     const StaticScene& scene() const { return scene_; }
     const std::vector<Box>& boxes() const { return boxes_; }
+    // Every street-lamp head (point lights at night; the renderer picks the nearest few).
+    const std::vector<glm::vec3>& lamps() const { return lamps_; }
     std::vector<Door>& doors() { return doors_; }
     glm::vec3 spawnPoint() const { return spawn_; }
     float spawnYaw() const { return spawnYaw_; }
@@ -308,7 +316,9 @@ private:
     void buildCivicBlock(const OsmBuilding& b, Rng& rng, const OsmOverride* ov = nullptr);
     void buildPavilion(const OsmBuilding& b);
     void buildFrontExtras(const Lot& lot, const HouseInfo& info, const HouseSpec& h, uint32_t extras, Rng& rng);
-    void buildPoleLine(float x, const std::vector<float>& zs);
+    void buildPoleLine(float x, const std::vector<float>& zs, const std::vector<float>& lampZs = {});
+    void buildCobraHead(const glm::vec3& poleBase);   // street light on a pole, arm toward +x
+    void buildLampPost(const glm::vec3& base);        // ornamental park lamp post
     void buildSeventhStreet();
     void buildOsmStreetDressing(Rng& rng);
     void buildOsmAreas(Rng& rng);
@@ -343,7 +353,13 @@ private:
     void buildInterstate(Rng& rng);
     void buildBoundaries();
     void addDogs(Rng& rng);  // place dogs on porches
+    // The Capitol grounds and the south shore of Capitol Lake (capitol.cpp).
+    void buildCapitolGrounds();
     void buildCapitol();
+    void buildCapitolStatue(const glm::vec3& base, float yaw);
+    void buildPowderMagazine(const CapBuilding& b);
+    void buildGroundsBuilding(const CapBuilding& b);
+    void buildRibbon(const CapPath& p, float y, float halfWidth, const glm::vec4& color, int mat);
 
     MeshBuilder mesh_;
     std::vector<MeshBuilder> protoMeshes_;
@@ -357,6 +373,7 @@ private:
     mutable std::vector<uint32_t> boxStamp_, zoneStamp_;
     mutable uint32_t stamp_ = 0;
     std::vector<Box> boxes_;
+    std::vector<glm::vec3> lamps_;
     std::vector<Dog> dogs_;  // NPC dogs
     std::vector<Zone> zones_;
     std::vector<Door> doors_;

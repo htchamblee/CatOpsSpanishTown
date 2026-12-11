@@ -22,11 +22,19 @@ layout(push_constant) uniform PC {
 
 layout(location = 0) out vec4 outColor;
 
+// Street lamps nearest the camera (Renderer::writeLamps). MAX_LAMPS = Renderer::kMaxLamps.
+#define MAX_LAMPS 12
+layout(set = 0, binding = 0) uniform LampBlock {
+    vec4 lamp[MAX_LAMPS];
+    ivec4 lampCount;
+};
+
 // Keep in sync with enum Material in src/mesh.h
 const int MAT_FLAT = 0, MAT_GRASS = 1, MAT_ASPHALT = 2, MAT_CONCRETE = 3, MAT_SIDING = 4,
           MAT_WOOD = 5, MAT_BRICK = 6, MAT_FUR = 7, MAT_LEAVES = 8, MAT_UNLIT = 9,
           MAT_GLASS = 10, MAT_PAINT = 11, MAT_SMOKE = 12, MAT_SHADOW = 13, MAT_ROOF = 14,
-          MAT_DIRT = 15, MAT_GLOW = 16, MAT_BLADE = 17, MAT_METAL = 18, MAT_EMBER = 19;
+          MAT_DIRT = 15, MAT_GLOW = 16, MAT_BLADE = 17, MAT_METAL = 18, MAT_EMBER = 19,
+          MAT_WATER = 20;
 
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -166,6 +174,13 @@ void main() {
     } else if (vMat == MAT_GLASS) {
         spec = 0.9; shininess = 64.0;
         base *= 0.8 + 0.3 * fract(vWorld.y * 0.7 + vWorld.x * 0.3 + vWorld.z * 0.3);
+    } else if (vMat == MAT_WATER) {
+        // Capitol Lake: drifting ripples tilt the normal; a glossy sheen picks up the sun.
+        vec2 p = vWorld.xz * 0.35 + vec2(pc.params.x * 0.05, pc.params.x * 0.03);
+        float h0 = fbm(p), hx = fbm(p + vec2(0.12, 0.0)), hz = fbm(p + vec2(0.0, 0.12));
+        N = normalize(vec3((h0 - hx) * 3.0, 1.0, (h0 - hz) * 3.0));
+        base *= 0.85 + 0.3 * h0;
+        spec = 0.7; shininess = 90.0;
     } else if (vMat == MAT_PAINT) {
         spec = 0.55; shininess = 48.0;
     } else if (vMat == MAT_METAL) {
@@ -197,18 +212,19 @@ void main() {
 
     vec3 c = base * (amb * 0.62f + sunCol * ndl * 0.78f * dayFactor);
 
-    // ---- Point lights: cobra-head street lamps on the west-strip utility poles ----
-    // Must match kPoleX + kLampArm, kCurbTop + kLampHeight and kLampZ in src/world.h.
+    // ---- Point lights: street lamps (cobra heads on utility poles, park lamp posts) ----
+    // The renderer fills LampBlock each frame with the lamp heads nearest the camera.
     if (pc.params.z > 0.01f) {  // intensity > 0 means lights are on
-        const vec3 kLampPos = vec3(-2.875f, 7.62f, 0.0f);
-        const float lampZ[4] = float[](45.0f, 77.0f, 137.0f, 212.0f);
         vec3 lampColor = vec3(1.0f, 0.85f, 0.55f);
-        for (int i = 0; i < 4; i++) {
-            vec3 lp = vec3(kLampPos.x, kLampPos.y, lampZ[i]);
-            vec3 toLamp = lp - vWorld;
-            float dist = length(toLamp);
-            float atten = 1.0f / (1.0f + 0.05f * dist + 0.03f * dist * dist);   // tuned for lamps ~7.5 m up
-            vec3 Lp = normalize(toLamp);
+        for (int i = 0; i < lampCount.x; i++) {
+            vec3 toLamp = lamp[i].xyz - vWorld;
+            float d2 = dot(toLamp, toLamp);
+            if (d2 > 1600.0f) continue;   // beyond 40 m a lamp adds nothing
+            float dist = sqrt(d2);
+            float atten = 1.0f / (1.0f + 0.05f * dist + 0.03f * d2);   // tuned for lamps ~7.5 m up
+            float win = 1.0f - d2 / 1600.0f;
+            atten *= win * win;           // fade to zero at 40 m (no visible edge on the ground)
+            vec3 Lp = toLamp / max(dist, 1e-3f);
             float ndlP = max(dot(N, Lp), 0.0f);
             c += lampColor * atten * pc.params.z * (ndlP * 0.5f + 0.15f);
         }

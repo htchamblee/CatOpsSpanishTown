@@ -72,6 +72,7 @@ int Game::run(const Options& opt) {
 
     world_.build();
     dayTime_ = opt.demo ? 0.5f : 0.3f;   // start mid-morning (demo: frozen at noon)
+    if (opt.startTime >= 0.0f) dayTime_ = std::fmod(opt.startTime, 1.0f);
     npc_.loadDogs(world_.dogs());
     effects_.setMaxParticles(opt_.maxParticles);
     renderer_.init(window_, opt.validation);
@@ -305,6 +306,7 @@ void Game::render(float frameDt) {
     float lampIntensity = glm::smoothstep(-0.3f, 0.3f, -sunElev) * 3.0f;
     fp.time = time_;
     fp.lampIntensity = lampIntensity;  // passed to shader as point light intensity
+    fp.lamps = &world_.lamps();
     // sky.w = isUI flag: 0 for normal rendering, 1 for UI mode
     fp.opaque = &dynOpaque_.verts;
     fp.transparent = &dynTransparent_.verts;

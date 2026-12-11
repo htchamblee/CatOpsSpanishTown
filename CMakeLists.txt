@@ -75,7 +75,8 @@ add_executable(catops
     src/effects.cpp
     src/npc.cpp
     src/scene.cpp
-    src/neighborhood.cpp)
+    src/neighborhood.cpp
+    src/capitol.cpp)
 target_include_directories(catops PRIVATE src ${SHADER_INCLUDE_DIR})
 target_link_libraries(catops PRIVATE Vulkan::Vulkan ${CATOPS_GLFW} glm::glm)
 target_compile_definitions(catops PRIVATE GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_FORCE_RADIANS)

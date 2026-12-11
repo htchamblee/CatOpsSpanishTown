@@ -1,6 +1,6 @@
 # CatOps: Spanish Town
 
-A 3D third-person stealth game prototype in C++17 and Vulkan. You play a stray kitten sneaking around Spanish Town, Baton Rouge's oldest neighbourhood. The map runs from N 5th St to N 9th St and from State Capitol Dr to North St. She smokes.
+A 3D third-person stealth game prototype in C++17 and Vulkan. You play a stray kitten sneaking around Spanish Town, Baton Rouge's oldest neighbourhood. The map runs from N 5th St to N 9th St and from State Capitol Dr to North St, plus the State Capitol grounds and the south shore of Capitol Lake. She smokes.
 
 > Her mother was "rescued" by a well-meaning neighbourhood cat lover. In the long run the kitten gets Mom back and stops the block from being bulldozed for a shopping mall. In this prototype she walks, sneaks, climbs, hides, carries a few tools, and smokes a cigarette.
 
@@ -60,6 +60,7 @@ Ubuntu/Debian equivalent, for reference: `sudo apt install build-essential cmake
 | `--frames N` | quit after N frames (for automated smoke tests) |
 | `--particles N` | cap the particle pool at N (default 2000; 200–500 for slow machines, 0 turns particles off) |
 | `--spawn X Z YAW` | dev: start at street coordinates X, Z (metres) facing YAW degrees (0 = south, 90 = east) |
+| `--time T` | dev: start at time of day T (0–1; 0 is midnight, 0.5 noon) |
 | env `CATOPS_NO_VSYNC=1` | mailbox/immediate present mode instead of FIFO |
 
 ## Controls
@@ -92,7 +93,8 @@ While climbing, **W/S** moves up and down the trunk, **A/D** circles it, and **S
 - **Porches and houses are raised on piers.** You can hop up onto a porch (or take the steps), or crawl underneath one. Some houses have open piers you can sneak between.
 - The **vacant lot at 624** (east side, near North St) is mowed at the front and overgrown at the back. It has a FOR SALE sign and the developer's sign for "The Shoppes at Spanish Town".
 - Explore the back: **Bungalow Ln** behind the west-side houses (with its own cottages), and the back yards between the 8th and 9th Street houses. Low fences and gaps let you through; tall privacy fences don't.
-- Go beyond the block: cross **Spanish Town Rd** to the houses on Costello Ln and Lakeland Dr, follow **Lucilla Ln** west from Bungalow Ln to N 7th, or head over to **N 5th** with its big state office buildings and the Capitol Park Museum. The State Capitol tower rises to the north-west. `--spawn -144.7 40 0` drops you on N 7th.
+- Go beyond the block: cross **Spanish Town Rd** to the houses on Costello Ln and Lakeland Dr, follow **Lucilla Ln** west from Bungalow Ln to N 7th, or head over to **N 5th** with its big state office buildings and the Capitol Park Museum. `--spawn -144.7 40 0` drops you on N 7th.
+- Head north-west to the **State Capitol**: cross State Capitol Dr, climb the 48 front steps, visit Huey Long's grave in the garden, or follow the paths through the oaks to the Capitol Lake shore. `--spawn -490 -150 180` stands in the garden facing the Capitol; add `--time 0.02` to see the grounds lit at night.
 - **Dirt/Soot/Ash:** soot makes you near-invisible against asphalt and shadows, ash matches the sidewalks, dirt matches fences and bark. Watch the CAMO % in the overlay.
 - **Hairpin:** walk up a porch to a front door and press E.
 - **F** to smoke.
@@ -121,7 +123,7 @@ Noise runs from 0 to 1: sneak ≈ 0.08, walk ≈ 0.3, sprint 0.9, hard landings 
 
 - **Dogs.** Two neighbourhood dogs guard the porches of W-05 (tan shepherd mix) and W-08 (black lab mix). They pace their porch, sniff, and bark at the cat when she comes within about 5 m. They bolt if she sprints past close by or makes a lot of noise. They're too big to follow her under porches or cars. After running off, they walk back home up the front steps.
 - **Combat.** Left click swipes at dogs in front of the cat. Damage is 10 × the attack stat × the dog's armour, shown as a floating number. Each dog has 30 health; a hit makes it flee. At zero it's routed: it runs off, lies low for a while, then heals and goes home.
-- **Day and night.** A full day lasts 4 minutes, starting mid-morning (`--demo` is frozen at noon). Street lamps on the west-side poles come on at dusk.
+- **Day and night.** A full day lasts 4 minutes, starting mid-morning (`--demo` is frozen at noon). Street lights come on at dusk: cobra heads on the utility poles of N 8th and N 7th, and lamp posts along the Capitol grounds' roads and paths.
 
 
 ## Tools
@@ -147,7 +149,7 @@ shaders/world.vert, world.frag   one shader pair; procedural "textures" chosen b
 shaders/prebuilt/*.h             SPIR-V fallback headers
 src/main.cpp                     CLI options, entry point
 src/game.{h,cpp}                 main loop, fixed-step update, input mapping, dynamic meshes, debug overlay
-src/renderer.{h,cpp}             Vulkan: instance/device/swapchain, render pass, 3 pipelines, buffers
+src/renderer.{h,cpp}             Vulkan: instance/device/swapchain, render pass, 3 pipelines, buffers, per-frame street-lamp uniform buffer
 src/input.{h,cpp}                polled keyboard/mouse with edge detection
 src/camera.{h,cpp}               third-person chase camera with collision
 src/mesh.{h,cpp}                 vertex format + primitive builders (box, ellipsoid, cylinder, gable roof)
@@ -155,6 +157,8 @@ src/scene.{h,cpp}                static scene packing (chunks, index buffer, ins
 src/text.{h,cpp}                 5×7 bitmap font as quads (HUD and in-world signs)
 src/neighborhood.cpp             the rest of Spanish Town from OpenStreetMap: street-grid ground, houses, civic blocks, parks, signs, boundaries; N 7th Street View overrides
 src/osm_spanishtown.inc          generated by tools/osm_to_world.py (streets, footprints, parks, parking)
+src/capitol.cpp                  the State Capitol, its grounds (roads, paths, parks, monuments, outbuildings) and the Capitol Lake shore
+src/osm_capitol.inc              generated by tools/osm_to_world.py (Capitol grounds polylines, lake triangles and colliders)
 src/world_common.h               palette and helpers shared by world.cpp and neighborhood.cpp
 tools/osm_to_world.py            OpenStreetMap extract -> straightened game-coordinate data
 src/world.{h,cpp}                N 8th Street layout, houses/trees/cars/fences/flamingos, spatial grid for collision and stealth queries
@@ -189,7 +193,7 @@ Search the code for `FUTURE(` to find the hooks for later systems:
 | `FUTURE(COMBAT)` | `game.h`, `player.h` (`Stats::attackMult`, `storedAttackBonus`) |
 | `FUTURE(ADOPTION)` | `game.h` (`GameState`), `world.cpp` (house interiors) |
 | `FUTURE(COLLARS)` | `cat_model.h` (`CatAttachments::neck`), `inventory.cpp` |
-| `FUTURE(MAP)` | `neighborhood.cpp` (`buildBoundaries`: downtown, the Capitol grounds and the lakes beyond the map) |
+| `FUTURE(MAP)` | `neighborhood.cpp` (`buildBoundaries`: downtown south of the Capitol and the lake's north shore) |
 | `FUTURE(STORY)` | `game.h`, `world.cpp` (mall developer's sign) |
 | `TODO(DAY/NIGHT)`, `TODO(TEXTURES)` | `world.frag`, `renderer.cpp` |
 
@@ -208,7 +212,7 @@ Coordinates are +x east, +z south, in metres. N 8th's centreline is x = 0, Spani
 | West side | about 17 houses backing onto **Bungalow Ln** (x ≈ −50), which has its own rear cottages (712A, 664, 634…). Lucilla Ln branches west off the lane. |
 | East side | 8th-facing houses back onto 9th-facing houses along a mid-block fence line at x ≈ 46. **N 9th St** (x ≈ 78.5) is one-way southbound. |
 | East of 9th | a wooded strip, then **I-110** with Spanish Town Rd and North St bridging over it |
-| Playable area | all of Spanish Town: the far sidewalk of N 5th to the far sidewalk of N 9th, and State Capitol Dr to North St (about 445 × 455 m) |
+| Playable area | all of Spanish Town (the far sidewalk of N 5th to the far sidewalk of N 9th, State Capitol Dr to North St), plus the Capitol grounds west to x = −612 and north to the lake shore or z = −472 |
 
 Landmarks you can find, north to south:
 
@@ -248,7 +252,9 @@ From the extract the game gets:
 - **Open spaces:** parks and lawns with live oaks (Seventh Street Park), surface parking with cars.
 - **Street dressing:** street trees, parked cars on the north–south streets, and red street-name blades at the crossings.
 
-Only N 8th and N 7th have Street View detail; house styles and colours elsewhere are guesses from the footprints. The night street lights are still only on N 8th, because their positions are fixed in the shader.
+Only N 8th and N 7th have Street View detail; house styles and colours elsewhere are guesses from the footprints.
+
+Street lights are a list the world builds (`World::lamps()`). Each frame the renderer copies the 12 lamps nearest the camera, within 70 m, into a uniform buffer for the fragment shader. Each lamp's light fades to zero at 40 m.
 
 ### N 7th St
 
@@ -256,7 +262,7 @@ The N 7th block (Spanish Town Rd to North St, one-way northbound) is matched to 
 
 - **West side:** the ivy-covered wall in front of 658, the white LEGISCON / Police Jury building at 703–707, picket fences and flamingos at 673, and the brick knee wall at 655. Seventh Street Park has a picnic pavilion, an iron fence on brick pillars, a hedge and crape myrtles. The Catholic Presbyterian Apartments tower stands at North St with its red lawn sign.
 - **East side:** the blue cottage and coral two-storey (724) behind a wooden fence, iron-fenced bungalows from 716 down, the brick and navy cottages with concrete pads at 656–658, and the slate bungalow at 701 behind a grey wall with white pillars. A small parking lot has a ONE WAY sign.
-- **Street:** wooden utility poles along the west grass strip, no street trees on that side, the historic marker at the Spanish Town Rd corner, the corner bar across the street, and the yellow 659 cottage.
+- **Street:** wooden utility poles along the west grass strip, four of them with cobra-head street lights, no street trees on that side, the historic marker at the Spanish Town Rd corner, the corner bar across the street, and the yellow 659 cottage.
 
 `--spawn -146.7 145 -90` stands in the middle of N 7th looking west at the brick wall and the park gate. Use `90` to look east.
 
@@ -270,9 +276,19 @@ curl -o spanishtown.osm "https://api.openstreetmap.org/api/0.6/map?bbox=-91.1920
 python3 tools/osm_to_world.py spanishtown.osm src/osm_spanishtown.inc
 ```
 
-(The tool needs `shapely`: `pip install shapely`.)
+(The tool needs `shapely` 2.1 or later: `pip install shapely`.)
 
-The State Capitol tower on the north-western skyline stands at its OpenStreetMap position.
+The same run also writes `src/osm_capitol.inc` next to the output file. The download already includes the Capitol grounds and Capitol Lake, because the API returns whole ways that cross the box. The main `osm_spanishtown.inc` doesn't change.
+
+### State Capitol and Capitol Lake
+
+The grounds north-west of Spanish Town come from the same extract, through the same rubber sheet, so the Capitol lines up with State Capitol Dr and N 5th. The tool writes them to `src/osm_capitol.inc`, and `src/capitol.cpp` builds them with their own random seed, so nothing in Spanish Town changes.
+
+- **The Capitol** sits on its OpenStreetMap footprint. It has a limestone base, wings and central block, a portico with four piers and bronze doors, and the 48 front steps (one per state in 1932) between stepped cheek walls with sculpture plinths. The tower rises in set-back stages to the octagonal lantern and cupola, about 137 m up. The steps are climbable; the building itself is solid.
+- **Grounds:** State Capitol Dr's loops in front of the Capitol, Capitol Access Rd, Capitol Lake Dr and the footpaths, with tree rows, park oaks, parking lots with cars, and lamp posts along the roads and paths. Huey P. Long's grave and statue stand in the garden south of the Capitol, and other memorials have plaques. Also on the grounds: the Old Arsenal powder magazine (museum sign, walled yard), the Pentagon Barracks and the Capitol Annex.
+- **Capitol Lake:** the water is triangulated from the lake polygons and has animated ripples. The shore has a riprap edge. The south shore is walkable from N 5th to the Capitol Lake Dr causeway. Water colliders keep the cat out of the lake.
+
+The playable area stops at a wall along Spanish Town Rd west of N 5th, at x = −612 (west of the Annex) and at z = −472 (north of the lake's south shore). The east wall runs along I-110.
 
 ## Story context (not implemented)
 

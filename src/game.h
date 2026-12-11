@@ -37,6 +37,7 @@ struct Options {
     bool customSpawn = false; // --spawn X Z YAWDEG (dev/testing)
     float spawnX = 0.0f, spawnZ = 0.0f, spawnYawDeg = 0.0f;
     int maxParticles = 2000; // 0 = default cap, reduces particle pool for low-resource mode
+    float startTime = -1.0f; // dev: time of day to start at (0 midnight, 0.5 noon); < 0 = default
 };
 
 enum class GameState { Playing /*, FUTURE: AdoptionEscape, Cutscene, Paused */ };

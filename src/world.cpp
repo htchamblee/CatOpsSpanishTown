@@ -276,6 +276,7 @@ void World::blockGround(float x0, float x1, float z0, float z1, Edge w, Edge e, 
 void World::build() {
     mesh_.clear();
     boxes_.clear();
+    lamps_.clear();
     zones_.clear();
     doors_.clear();
     dogs_.clear();
@@ -313,7 +314,7 @@ void World::build() {
     addDogs(rng);
     buildNeighborhood();   // the rest of Spanish Town (own random stream)
     buildBoundaries();
-    buildCapitol();
+    buildCapitolGrounds();
     finalizeScene();
 }
 
@@ -339,7 +340,7 @@ template <class Item> void World::buildGrid(Grid& g, const std::vector<Item>& it
     if (items.empty()) { lo = hi = glm::vec2(0.0f); }
     // Huge boxes (ground beyond the map, invisible walls) would make the grid enormous;
     // clamp its extent and let edge cells catch everything outside.
-    lo = glm::max(lo, glm::vec2(-480.0f, -330.0f));
+    lo = glm::max(lo, glm::vec2(-640.0f, -490.0f));
     hi = glm::min(hi, glm::vec2(400.0f, kBlockLength + 300.0f));
     g.origin = lo;
     g.nx = std::max(1, int(std::ceil((hi.x - lo.x) / kGridCell)));
@@ -1351,7 +1352,7 @@ void World::buildStreetTrees(Rng& rng) {
 // street lights on some poles (as in Street View #29-#35).
 void World::buildUtilityPoles() {
     const float x = kPoleX;
-    const glm::vec4 wood = hexColor(0x5E5143), wire = hexColor(0x1A1A1A), metal = hexColor(0x8A8D90);
+    const glm::vec4 wood = hexColor(0x5E5143), wire = hexColor(0x1A1A1A);
     const float H = 10.0f;
     std::vector<glm::vec3> prevEnds;
     for (float z : kPoleZ) {
@@ -1377,18 +1378,23 @@ void World::buildUtilityPoles() {
         prevEnds = ends;
         bool lamp = false;
         for (float lz : kLampZ) lamp |= lz == z;
-        if (lamp) {   // cobra-head: a curved arm out over the street and a lamp housing
-            glm::vec3 a0 = b + glm::vec3(0.1f, kLampHeight - 0.5f, 0), a1 = b + glm::vec3(0.8f, kLampHeight + 0.15f, 0);
-            glm::vec3 head = b + glm::vec3(kLampArm, kLampHeight, 0);
-            mesh_.limb(a0, a1, 0.04f, 0.035f, metal, MAT_METAL, 6);
-            mesh_.limb(a1, head - glm::vec3(0.25f, -0.05f, 0), 0.035f, 0.03f, metal, MAT_METAL, 6);
-            mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), head + glm::vec3(0, 0.06f, 0)), {0.32f, 0.1f, 0.16f}, metal, MAT_METAL, 8, 5);
-            mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), head - glm::vec3(0, 0.02f, 0)), {0.24f, 0.05f, 0.12f},
-                            hexColor(0xFFF4D0), MAT_GLOW, 8, 4);   // the lens: glows at night
-        }
+        if (lamp) buildCobraHead(b);
     }
     // Mid-block ONE WAY sign on the west strip (Street View #8): 8th runs north.
     buildCornerSign({-((kRoadHalf + 0.15f + kStripOuter) * 0.5f) + 0.3f, kCurbTop, 80.0f}, {0, 0, 1}, "", "", false, {0, 0, -1});
+}
+
+// Cobra-head street light: a curved arm out over the street (+x) and a lamp housing.
+void World::buildCobraHead(const glm::vec3& b) {
+    const glm::vec4 metal = hexColor(0x8A8D90);
+    glm::vec3 a0 = b + glm::vec3(0.1f, kLampHeight - 0.5f, 0), a1 = b + glm::vec3(0.8f, kLampHeight + 0.15f, 0);
+    glm::vec3 head = b + glm::vec3(kLampArm, kLampHeight, 0);
+    mesh_.limb(a0, a1, 0.04f, 0.035f, metal, MAT_METAL, 6);
+    mesh_.limb(a1, head - glm::vec3(0.25f, -0.05f, 0), 0.035f, 0.03f, metal, MAT_METAL, 6);
+    mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), head + glm::vec3(0, 0.06f, 0)), {0.32f, 0.1f, 0.16f}, metal, MAT_METAL, 8, 5);
+    mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), head - glm::vec3(0, 0.02f, 0)), {0.24f, 0.05f, 0.12f},
+                    hexColor(0xFFF4D0), MAT_GLOW, 8, 4);   // the lens: glows at night
+    lamps_.push_back(head);
 }
 
 // ============================================================================
@@ -1548,14 +1554,17 @@ void World::buildInterstate(Rng& rng) {
     // I-110 just east of N 9th, with Spanish Town Rd and North St bridging over it.
     const float x0 = kI110West, x1 = kI110East, mid = (kI110West + kI110East) * 0.5f;
     const glm::vec4 white = hexColor(0xE8E8E2), yellow = hexColor(0xD8B33A), conc = hexColor(0xA8A59E);
-    mesh_.groundRect(x0 + 1.0f, -255.0f, x0 + 1.15f, L + 110.0f, 0.006f, white, MAT_FLAT);
-    mesh_.groundRect(mid - 1.6f, -255.0f, mid - 1.45f, L + 110.0f, 0.006f, yellow, MAT_FLAT);
-    mesh_.groundRect(mid + 1.45f, -255.0f, mid + 1.6f, L + 110.0f, 0.006f, yellow, MAT_FLAT);
-    mesh_.groundRect(x1 - 1.15f, -255.0f, x1 - 1.0f, L + 110.0f, 0.006f, white, MAT_FLAT);
+    // It runs on north past Capitol Lake (the grass beyond the street grid leaves its corridor open).
+    const float zN = -560.0f;
+    mesh_.groundRect(x0, zN, x1, -250.0f, 0.0f, hexColor(0x3A3B3E), MAT_ASPHALT);
+    mesh_.groundRect(x0 + 1.0f, zN, x0 + 1.15f, L + 110.0f, 0.006f, white, MAT_FLAT);
+    mesh_.groundRect(mid - 1.6f, zN, mid - 1.45f, L + 110.0f, 0.006f, yellow, MAT_FLAT);
+    mesh_.groundRect(mid + 1.45f, zN, mid + 1.6f, L + 110.0f, 0.006f, yellow, MAT_FLAT);
+    mesh_.groundRect(x1 - 1.15f, zN, x1 - 1.0f, L + 110.0f, 0.006f, white, MAT_FLAT);
     for (float x : {x0 + 4.6f, x0 + 8.2f, x0 + 11.8f, x0 + 15.4f, mid + 5.2f, mid + 8.8f, mid + 12.4f, mid + 16.0f})
-        for (float z = -100.0f; z < L + 100.0f; z += 12.0f) mesh_.groundRect(x, z, x + 0.15f, z + 3.0f, 0.006f, white, MAT_FLAT);
-    visual({mid - 0.3f, 0.0f, -255.0f}, {mid + 0.3f, 0.85f, L + 110.0f}, conc, MAT_CONCRETE);   // median barrier
-    for (float x : {x0, x1 - 0.4f}) visual({x, 0.0f, -255.0f}, {x + 0.4f, 0.85f, L + 110.0f}, conc, MAT_CONCRETE);
+        for (float z = -500.0f; z < L + 100.0f; z += 12.0f) mesh_.groundRect(x, z, x + 0.15f, z + 3.0f, 0.006f, white, MAT_FLAT);
+    visual({mid - 0.3f, 0.0f, zN}, {mid + 0.3f, 0.85f, L + 110.0f}, conc, MAT_CONCRETE);   // median barrier
+    for (float x : {x0, x1 - 0.4f}) visual({x, 0.0f, zN}, {x + 0.4f, 0.85f, L + 110.0f}, conc, MAT_CONCRETE);
     for (float zc : {0.0f, L}) {   // overpasses for the cross streets
         float hw = zc == 0.0f ? kSTRHalf + 1.0f : kNorthStHalf + 1.0f;
         visual({x0 - 2.0f, 5.6f, zc - hw}, {x1 + 2.0f, 6.4f, zc + hw}, conc, MAT_CONCRETE);
