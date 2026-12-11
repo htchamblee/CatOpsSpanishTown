@@ -72,6 +72,8 @@ public:
     bool startScratching();
     bool startPicking(const glm::vec3& doorPos);
     bool canAct() const;
+    // Sprint toggle is on AND the cat is actually running (not standing, not crouched).
+    bool isSprinting() const { return sprinting && speedNow_ > 0.1f && !crouching; }
     void applyGrime(Grime g);
     void addAdrenaline(float a);
 
@@ -127,6 +129,8 @@ private:
     float landNoise_ = 0.0f;
     bool shiftHeld_ = false;  // shift key state from previous frame (edge detect)
     float lungeSpeed_ = 0.0f; // temporary speed boost when lunging out of crouch
+    bool crouchSuppressed_ = false;  // lunged while Ctrl held: ignore Ctrl until released
+    float stillTimer_ = 0.0f;        // how long there has been no move input (auto-cancels sprint)
     glm::vec3 visualOffset_{0.0f};   // smooths discontinuities (step-ups, mantles)
 };
 

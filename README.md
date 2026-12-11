@@ -58,6 +58,7 @@ Ubuntu/Debian equivalent, for reference: `sudo apt install build-essential cmake
 | `--validation` | enable `VK_LAYER_KHRONOS_validation` (also `CATOPS_VALIDATION=1`) |
 | `--demo` | scripted attract mode that walks, sneaks, smokes, sprints, jumps and uses tools |
 | `--frames N` | quit after N frames (for automated smoke tests) |
+| `--particles N` | cap the particle pool at N (default 2000; 200–500 for slow machines, 0 turns particles off) |
 | `--spawn X Z YAW` | dev: start at street coordinates X, Z (metres) facing YAW degrees (0 = south, 90 = east) |
 | env `CATOPS_NO_VSYNC=1` | mailbox/immediate present mode instead of FIFO |
 
@@ -67,7 +68,8 @@ Ubuntu/Debian equivalent, for reference: `sudo apt install build-essential cmake
 |---|---|
 | **W A S D** | move (relative to camera) |
 | **Mouse** | orbit camera |
-| **Shift** | sprint (louder, more visible, builds adrenaline) |
+| **Shift** | toggle sprint (louder, more visible, builds adrenaline). It switches off when you stop moving. Pressed while crouched: **lunge** out of the crouch with a burst of speed. |
+| **Left click** | claw swipe at anything in a 90° arc up to 1.2 m in front of the cat |
 | **Ctrl** (hold) / **C** (toggle) | sneak/crouch: slower, quieter, lower profile, fits under cars |
 | **Space** | jump. Pressed against a fence, porch edge or car, the cat clambers straight up onto it (up to about 1.15 m). Pressed against a tree trunk, she starts climbing. |
 | **E** | use the current tool |
@@ -112,7 +114,14 @@ While climbing, **W/S** moves up and down the trunk, **A/D** circles it, and **S
 
 Labels: **HIDDEN** < 0.2 ≤ **CONCEALED** < 0.45 ≤ **VISIBLE** < 0.8 ≤ **EXPOSED**.
 
-Noise runs from 0 to 1: sneak ≈ 0.08, walk ≈ 0.3, sprint 0.9, hard landings spike it, and grass and bushes rustle. Nothing listens yet. Future NPC AI will read `Player::noise` and `Player::vis`.
+Noise runs from 0 to 1: sneak ≈ 0.08, walk ≈ 0.3, sprint 0.9, hard landings spike it, and grass and bushes rustle. The dogs react to noise and speed (see below); future AI will also read `Player::vis`.
+
+## Dogs, combat and time of day
+
+- **Dogs.** Two neighbourhood dogs guard the porches of W-05 (tan shepherd mix) and W-08 (black lab mix). They pace their porch, sniff, and bark at the cat when she comes within about 5 m. They bolt if she sprints past close by or makes a lot of noise. They're too big to follow her under porches or cars. After running off, they walk back home up the front steps.
+- **Combat.** Left click swipes at dogs in front of the cat. Damage is 10 × the attack stat × the dog's armour, shown as a floating number. Each dog has 30 health; a hit makes it flee. At zero it's routed: it runs off, lies low for a while, then heals and goes home.
+- **Day and night.** A full day lasts 4 minutes, starting mid-morning (`--demo` is frozen at noon). Street lamps on the west-side poles come on at dusk.
+
 
 ## Tools
 
@@ -146,7 +155,8 @@ src/world.{h,cpp}                N 8th Street layout, houses/trees/cars/fences/f
 src/player.{h,cpp}               cat controller: movement, collision, jump/mantle, climbing, wall press, stats, visibility
 src/cat_model.{h,cpp}            procedural low-poly cat and its animation poses
 src/inventory.{h,cpp}            tools and what they do
-src/effects.{h,cpp}              smoke/spark/dust particles, thrown toy mice
+src/effects.{h,cpp}              smoke/spark/dust particles, thrown toy mice, floating damage numbers
+src/npc.{h,cpp}                  the dogs: model, porch patrol, barking, fleeing, combat
 ```
 
 Rendering notes:

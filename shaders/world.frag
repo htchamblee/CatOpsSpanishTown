@@ -106,10 +106,9 @@ void main() {
         // Unlike MAT_GLOW (lamp heads), this material does not switch to glass mode during day.
         float d = length(vUV - 0.5) * 2.0;
         float a = alpha * smoothstep(1.0, 0.0, d);
-        float nightFactor = smoothstep(0.1f, -0.3f, pc.sunDir.y);
-        float radialFalloff = 1.0f - smoothstep(0.0f, 10.0f, d);
-        // Warm ember color, bright at night, slightly dimmer but still visible by day.
-        vec3 emberColor = vec3(1.0f, 0.85f, 0.4f) * (0.6f + 0.4f * nightFactor) * radialFalloff;
+        // Keep each particle's own colour (green catnip sparkles, the cigarette ember that
+        // brightens on each drag); just add a hot core so it reads as light, day or night.
+        vec3 emberColor = base * (1.0 + 0.6 * (1.0 - d));
         outColor = vec4(encodeOut(emberColor), a);
         return;
     }

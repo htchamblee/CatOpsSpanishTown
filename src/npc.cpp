@@ -1,7 +1,8 @@
-// npc.cpp - stray dogs: patrol porches, bark, flee from the cat.
+// npc.cpp - neighbourhood dogs: porch patrol, barking, fleeing, getting routed.
 #include "npc.h"
 #include "world.h"
 
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <cmath>
@@ -9,346 +10,318 @@
 namespace catops {
 
 namespace {
-const glm::vec3 DOG_COLOR = glm::vec3(0.45f, 0.32f, 0.18f);   // tan/brown
-const glm::vec3 DOG_NOSE  = glm::vec3(0.12f, 0.08f, 0.06f);
-glm::vec4 vec3ToColor(const glm::vec3& c) { return glm::vec4(c, 1.0f); }
+const float PI = 3.14159265f;
+const glm::vec3 AX(1, 0, 0), AY(0, 1, 0), AZ(0, 0, 1);
+const float kDogRadius = 0.22f;
+const float kDogStep = 0.3f;     // can walk up porch steps (~0.15 m) but not onto a porch edge
+const float kDogHeight = 0.7f;   // too tall to follow the cat under porches and cars
+
+float approachAngle(float a, float target, float maxStep) {
+    float d = std::remainder(target - a, 2.0f * PI);
+    if (std::fabs(d) <= maxStep) return target;
+    return a + (d > 0 ? maxStep : -maxStep);
+}
+float expApproach(float v, float target, float rate, float dt) { return v + (target - v) * (1.0f - std::exp(-rate * dt)); }
+
+// Walk the dog along 'dir' with world collision; snaps to steps, drops off ledges.
+void moveDog(Dog& d, glm::vec2 dir, float spd, float dt, const World& w) {
+    glm::vec2 p(d.pos.x, d.pos.z), before = p;
+    float len = glm::length(dir);
+    if (len > 1e-5f && spd > 0.0f) {
+        dir /= len;
+        p += dir * spd * dt;
+        w.resolveCircle(p, kDogRadius, d.pos.y + kDogStep, d.pos.y + kDogHeight, nullptr);
+        d.yaw = approachAngle(d.yaw, std::atan2(dir.x, dir.y), 8.0f * dt);
+    }
+    d.pos.x = p.x;
+    d.pos.z = p.y;
+    float sup = w.supportHeight(p, 0.15f, d.pos.y + kDogStep);
+    d.pos.y = sup >= d.pos.y ? sup : std::max(sup, d.pos.y - 4.0f * dt);
+    d.speed = glm::length(p - before) / std::max(dt, 1e-4f);
+}
+
+glm::vec3 xfp(const glm::mat4& m, const glm::vec3& p) { return glm::vec3(m * glm::vec4(p, 1.0f)); }
 } // namespace
 
 // ============================================================================
-// Procedural dog model: ellipsoid body on top of cylinders legs, ellipsoid head,
-// wagging tail, triangular ears.  Scale S = 1.5 gives a ~0.5m shoulder height.
+// Model. Local frame: +z forward, +y up, origin on the ground between the feet.
+// Medium mutt, ~0.45 m at the shoulder (the cat is 0.28 m tall).
 // ============================================================================
-void buildDogMesh(MeshBuilder& mb, const glm::vec3& pos, float yaw,
-                  float gaitPhase, float tailAngle, const glm::vec4& color, int mat) {
-    const float S = 1.5f;   // overall scale (dog ~50cm at shoulder)
+void buildDogMesh(MeshBuilder& mb, const Dog& d, float time) {
+    const float hit = d.hitTimer > 0.0f ? std::min(1.0f, d.hitTimer / 0.3f) : 0.0f;
+    const glm::vec3 flash(1.0f, 0.25f, 0.1f);
+    const glm::vec4 coat(glm::mix(d.coat, flash, hit * 0.8f), 1.0f);
+    const glm::vec4 marks(glm::mix(d.markings, flash, hit * 0.6f), 1.0f);
+    const glm::vec4 dark(glm::mix(d.coat * 0.6f, flash, hit * 0.6f), 1.0f);
+    const glm::vec4 black(0.05f, 0.04f, 0.04f, 1.0f), pink(0.85f, 0.4f, 0.45f, 1.0f);
 
-    // Rotation matrix for the dog's yaw (about local Y).
-    glm::mat4 rotY = glm::rotate(glm::mat4(1.0f), yaw, glm::vec3(0, 1, 0));
+    const bool alert = d.state == DogState::Alert;
+    const bool scared = d.state == DogState::Flee || (d.state == DogState::Routed && d.lie < 0.5f);
+    const float moving = std::clamp(d.speed / 1.2f, 0.0f, 1.0f);
+    const float run = std::clamp((d.speed - 1.5f) / 2.0f, 0.0f, 1.0f);
+    const float lie = d.lie;
 
-    // Transform a local point by rotation.
-    auto xf = [&](glm::vec3 p) -> glm::vec3 {
-        glm::vec4 v = rotY * glm::vec4(p, 1.0f);
-        return glm::vec3(v.x, v.y, v.z);
+    glm::mat4 R = glm::rotate(glm::translate(glm::mat4(1.0f), d.pos), d.yaw, AY);
+    const float bob = std::sin(d.gaitPhase * 4.0f * PI) * 0.012f * moving;
+    const float bodyY = glm::mix(0.44f, 0.17f, lie) + bob;
+    glm::mat4 B = glm::translate(R, glm::vec3(0, bodyY, 0));
+    B = glm::rotate(B, run * 0.06f, AX);   // lean into a run
+
+    // ---- Torso ----
+    mb.ellipsoid(B, {0.12f, 0.13f, 0.27f}, coat, MAT_FLAT, 12, 8);                                  // barrel
+    mb.ellipsoid(glm::translate(B, {0, 0.02f, 0.17f}), {0.125f, 0.145f, 0.13f}, coat, MAT_FLAT, 10, 7);   // chest
+    mb.ellipsoid(glm::translate(B, {0, -0.06f, 0.17f}), {0.08f, 0.08f, 0.09f}, marks, MAT_FLAT, 8, 5);    // chest blaze
+    mb.ellipsoid(glm::translate(B, {0, 0.01f, -0.19f}), {0.115f, 0.125f, 0.12f}, coat, MAT_FLAT, 10, 7);  // hips
+
+    // ---- Legs: two-bone IK to a foot target; diagonal-pair trot ----
+    struct LegDef { glm::vec3 pivot; float phaseOff; bool front; };
+    const LegDef legs[4] = {
+        {{0.075f, -0.06f, 0.2f}, 0.0f, true},  {{-0.075f, -0.06f, 0.2f}, 0.5f, true},
+        {{0.075f, -0.05f, -0.2f}, 0.5f, false}, {{-0.075f, -0.05f, -0.2f}, 0.0f, false},
     };
-
-    // ---- Body: ellipsoid sitting on top of legs -----------------------------
-    // Legs attach at y=0.  Body bottom must be at or below y=0 to connect.
-    // Body Y-radius = 0.13*S; centre at y = 0.13*S → bottom at y = 0.
-    {
-        const float bodyY = 0.13f * S;    // body centre = Y-radius → bottom at y=0
-        glm::vec3 center = xf(glm::vec3(0, bodyY, 0));
-        // Ellipsoid: wider along Z (dog length), narrower along X (thickness).
-        mb.ellipsoid(glm::translate(glm::mat4(1.0f), pos + center),
-                     glm::vec3(0.14f, 0.13f, 0.22f) * S, color, MAT_FUR, 10, 8);
+    const float seg = 0.22f;                         // upper and lower leg length
+    const float stride = 0.12f * moving + 0.08f * run, lift = 0.06f * moving;
+    const glm::vec3 fwdW = xfp(R, AZ) - xfp(R, glm::vec3(0));
+    for (const LegDef& L : legs) {
+        glm::vec3 pivotL = glm::vec3(B * glm::vec4(L.pivot, 1.0f));
+        glm::vec3 pr = glm::vec3(glm::inverse(R) * glm::vec4(pivotL, 1.0f));   // pivot in root space
+        float ph = (d.gaitPhase + L.phaseOff) * 2.0f * PI;
+        glm::vec3 foot(pr.x * 0.95f, std::max(0.0f, std::cos(ph)) * lift, pr.z + std::sin(ph) * stride);
+        glm::vec3 lying = L.front ? glm::vec3(pr.x, 0.03f, pr.z + 0.24f) : glm::vec3(pr.x * 1.5f, 0.03f, pr.z + 0.06f);
+        foot = glm::mix(foot, lying, lie);
+        glm::vec3 a = xfp(R, pr), b = xfp(R, foot + glm::vec3(0, 0.03f, 0));
+        float half = glm::length(b - a) * 0.5f;
+        float bend = std::sqrt(std::max(0.0f, seg * seg - half * half));
+        // Elbows point back, stifles (knees) point forward.
+        glm::vec3 knee = (a + b) * 0.5f + fwdW * (L.front ? -bend : bend);
+        mb.limb(a, knee, 0.042f, 0.032f, coat, MAT_FLAT, 6);
+        mb.limb(knee, b, 0.03f, 0.024f, L.front ? coat : coat, MAT_FLAT, 6);
+        glm::mat4 paw = glm::rotate(glm::translate(glm::mat4(1.0f), b + fwdW * 0.02f - glm::vec3(0, 0.01f, 0)), d.yaw, AY);
+        mb.ellipsoid(paw, {0.033f, 0.022f, 0.048f}, marks, MAT_FLAT, 6, 4);
     }
 
-    // ---- Head: ellipsoid attached to front of body --------------------------
-    {
-        const float headY = 0.24f * S;    // head centre above feet
-        glm::vec3 headLocal = glm::vec3(0, headY, 0.24f * S);
-        glm::vec3 headCenter = xf(headLocal);
-        // Head sits slightly overlapping body front.
-        mb.ellipsoid(glm::translate(glm::mat4(1.0f), pos + headCenter),
-                     glm::vec3(0.08f, 0.08f, 0.1f) * S, color, MAT_FUR, 10, 8);
-        // Nose: small ellipsoid at tip of snout.
-        glm::vec3 noseLocal = glm::vec3(0, headY - 0.01f * S, 0.30f * S);
-        mb.ellipsoid(glm::translate(glm::mat4(1.0f), pos + xf(noseLocal)),
-                     glm::vec3(0.03f, 0.03f, 0.04f) * S, vec3ToColor(DOG_NOSE), MAT_FLAT);
+    // ---- Neck + head ----
+    float headPitch = alert ? 0.3f : (scared ? -0.25f : (lie > 0.5f ? -0.15f : 0.0f));
+    if (d.state == DogState::Patrol && d.speed < 0.1f) headPitch -= 0.25f + 0.08f * std::sin(time * 3.0f);   // sniffing
+    glm::mat4 H = glm::translate(B, {0, 0.24f, 0.39f});
+    H = glm::rotate(H, -headPitch, AX);
+    glm::vec3 neckA = xfp(B, {0, 0.06f, 0.24f}), neckB = xfp(H, {0, -0.03f, -0.05f});
+    mb.limb(neckA, neckB, 0.075f, 0.06f, coat, MAT_FLAT, 8);
+    {   // collar + tag. FUTURE(STORY): these are owned dogs - unlike our feral heroine.
+        glm::vec3 c0 = glm::mix(neckA, neckB, 0.55f), dir = glm::normalize(neckB - neckA);
+        mb.limb(c0 - dir * 0.018f, c0 + dir * 0.018f, 0.074f, 0.068f, glm::vec4(d.collar, 1.0f), MAT_PAINT, 10);
+        mb.ellipsoid(glm::translate(glm::mat4(1.0f), c0 + fwdW * 0.05f - glm::vec3(0, 0.07f, 0)), glm::vec3(0.012f),
+                     glm::vec4(0.9f, 0.75f, 0.2f, 1.0f), MAT_METAL, 6, 4);
+    }
+    mb.ellipsoid(H, {0.085f, 0.085f, 0.1f}, coat, MAT_FLAT, 10, 7);                                  // skull
+    mb.ellipsoid(glm::translate(H, {0, -0.035f, 0.11f}), {0.05f, 0.045f, 0.08f}, marks, MAT_FLAT, 8, 6);   // muzzle
+    mb.ellipsoid(glm::translate(H, {0, -0.02f, 0.188f}), {0.022f, 0.018f, 0.015f}, black, MAT_PAINT, 6, 4);  // nose
+    for (float sx : {-1.0f, 1.0f})
+        mb.ellipsoid(glm::translate(H, {sx * 0.043f, 0.025f, 0.075f}), glm::vec3(0.013f), black, MAT_PAINT, 6, 4);
+    glm::mat4 J = glm::rotate(glm::translate(H, {0, -0.06f, 0.05f}), d.jaw * 0.5f, AX);              // bark!
+    mb.ellipsoid(glm::translate(J, {0, -0.012f, 0.07f}), {0.042f, 0.02f, 0.07f}, marks, MAT_FLAT, 8, 5);
+    if (d.jaw > 0.2f) mb.ellipsoid(glm::translate(J, {0, 0.006f, 0.08f}), {0.025f, 0.008f, 0.05f}, pink, MAT_FLAT, 6, 4);
+
+    float earsUp = alert ? 1.0f : (scared ? 0.0f : 0.6f);
+    for (float sx : {-1.0f, 1.0f}) {
+        if (d.floppyEars) {
+            glm::mat4 E = glm::translate(H, {sx * 0.085f, -0.005f, -0.01f});
+            E = glm::rotate(E, sx * (0.15f + 0.35f * earsUp), AZ);
+            mb.ellipsoid(glm::translate(E, {0, -0.04f, 0}), {0.018f, 0.075f, 0.05f}, dark, MAT_FLAT, 6, 5);
+        } else {
+            glm::mat4 E = glm::translate(H, {sx * 0.052f, 0.065f, -0.02f});
+            E = glm::rotate(E, -sx * 0.25f, AZ);
+            E = glm::rotate(E, -(1.0f - earsUp) * 0.9f, AX);   // pinned back when scared
+            mb.cylinder(E, 0.036f, 0.0f, 0.095f, coat, MAT_FLAT, 3, true);
+            mb.cylinder(glm::translate(E, {0, 0.006f, 0.008f}), 0.02f, 0.0f, 0.07f, pink, MAT_FLAT, 3, false);
+        }
     }
 
-    // ---- Ears: two small flat pyramids on top of head -----------------------
-    {
-        const float earY = 0.30f * S;
-        glm::vec3 tipL = xf(glm::vec3( 0.05f * S, earY,  0.20f * S));
-        glm::vec3 tipR = xf(glm::vec3(-0.05f * S, earY,  0.20f * S));
-        glm::vec3 tipT = xf(glm::vec3(0, earY + 0.04f * S, 0.24f * S));
-        mb.triangle(pos + tipL, pos + tipT, pos + tipR, color, mat);
-
-        glm::vec3 tipL2 = xf(glm::vec3(-0.05f * S, earY,  0.20f * S));
-        glm::vec3 tipR2 = xf(glm::vec3(-0.02f * S, earY,  0.20f * S));
-        glm::vec3 tipT2 = xf(glm::vec3(0, earY + 0.04f * S, 0.20f * S));
-        mb.triangle(pos + tipL2, pos + tipT2, pos + tipR2, color, mat);
-    }
-
-    // ---- Legs: 4 cylinders with gait animation ------------------------------
-    // Each leg attaches at the bottom of the body ellipsoid (y ≈ 0).
-    // Legs go from y=0 (shoulder) to y=-0.18*S (feet).
-    {
-        const float legLen = 0.18f * S;
-        auto legLift = [S](float phase) -> float {
-            return sinf(phase) * 0.025f * S;   // small lift during stride
-        };
-        auto leg = [&](float bx, float bz, float lift) {
-            // Transform leg base position by yaw rotation.
-            glm::vec3 base = rotY * glm::vec4(bx, 0.0f, bz, 1.0f);
-            glm::vec3 top(pos.x + base.x, pos.y + base.y + lift, pos.z + base.z);
-            glm::vec3 bot(pos.x + base.x, pos.y + base.y - legLen + lift, pos.z + base.z);
-            mb.limb(top, bot, 0.028f * S, 0.024f * S, color, mat, 6);
-        };
-        // Front legs: phase offset 0 and PI (opposite pair).
-        leg( 0.10f * S,  0.10f * S,  legLift(gaitPhase));
-        leg( 0.10f * S, -0.10f * S,  legLift(gaitPhase + glm::pi<float>()));
-        // Back legs: phase offset PI and 0 (opposite pair).
-        leg(-0.12f * S,  0.10f * S,  legLift(gaitPhase + glm::pi<float>()));
-        leg(-0.12f * S, -0.10f * S,  legLift(gaitPhase));
-    }
-
-    // ---- Tail: short tapered cylinder, wagging -------------------------------
-    {
-        const float tailY = 0.16f * S;
-        glm::vec3 tailBaseLocal = glm::vec3(0, tailY, -0.22f * S);
-        glm::vec3 tailBase = xf(tailBaseLocal);
-        // Tail swings side to side with a small upward arc.
-        float wag = sinf(tailAngle * 10.0f) * 0.3f;
-        glm::vec3 tailDirLocal = glm::vec3(wag * 0.04f * S, 0.08f * S, -0.10f * S);
-        glm::vec3 tailEndLocal = tailBaseLocal + tailDirLocal;
-        glm::vec3 tailEnd = xf(tailEndLocal);
-        mb.limb(pos + tailBase, pos + tailEnd,
-                0.018f * S, 0.012f * S, color, mat, 5);
+    // ---- Tail: up and stiff when alert, wagging when relaxed, tucked when scared ----
+    float tailUp = alert ? 1.0f : (scared ? -0.85f : (lie > 0.5f ? -0.4f : 0.35f));
+    float wagAmp = alert ? 0.08f : (scared ? 0.0f : 0.55f);
+    float basePitch = glm::mix(-1.2f, 1.0f, (tailUp + 1.0f) * 0.5f);
+    glm::vec3 prev = xfp(B, {0, 0.08f, -0.3f});
+    for (int i = 0; i < 6; ++i) {
+        float k = float(i) / 5.0f;
+        float yawA = std::sin(d.tailWag - k * 1.5f) * wagAmp * (0.3f + k);
+        float pitchA = basePitch - k * 0.35f;
+        glm::vec3 dirR(std::sin(yawA) * std::cos(pitchA), std::sin(pitchA), -std::cos(yawA) * std::cos(pitchA));
+        glm::vec3 next = prev + glm::vec3(R * glm::vec4(dirR, 0.0f)) * 0.055f;
+        mb.limb(prev, next, glm::mix(0.03f, 0.014f, k), glm::mix(0.03f, 0.014f, k + 0.2f), i > 3 ? marks : coat, MAT_FLAT, 5);
+        prev = next;
     }
 }
 
 // ============================================================================
-// NpcSystem
+// Behaviour
 // ============================================================================
-void NpcSystem::addDog(const glm::vec3& pos, const glm::vec3& a, const glm::vec3& b) {
-    Dog d;
-    d.pos = pos;
-    d.patrolA = a;
-    d.patrolB = b;
-    d.patrolT = 0.0f;
-    d.state = DogState::Patrol;
-    dogs_.push_back(d);
-}
-
-void NpcSystem::update(float dt, float time, const glm::vec3& catPos, const World& world) {
-    // Clamp dt to prevent spiral of death.
+void NpcSystem::update(float dt, const glm::vec3& catPos, const World& world) {
     dt = std::min(dt, 0.05f);
-
     for (Dog& d : dogs_) {
-        // Decay hit flash timer for all dogs.
         d.hitTimer = std::max(0.0f, d.hitTimer - dt);
+        d.barkCooldown = std::max(0.0f, d.barkCooldown - dt);
+        float targetLie = 0.0f, targetJaw = 0.0f;
+        const float catDist = glm::length(glm::vec2(d.pos.x - catPos.x, d.pos.z - catPos.z));
 
-        // ------------------------------------------------------------------ Flee
-        if (d.state == DogState::Flee) {
-            d.fleeTimer -= dt;
-            // Move along XZ only — zero out Y so dog stays on ground/porch level.
-            glm::vec3 horizFlee = d.fleeDir;
-            horizFlee.y = 0.0f;
-            if (glm::length(horizFlee) > 0.001f) {
-                horizFlee = glm::normalize(horizFlee);
-                d.pos.x += horizFlee.x * d.speed * 1.8f * dt;
-                d.pos.z += horizFlee.z * d.speed * 1.8f * dt;
-                // Face the flee direction.
-                d.yaw = std::atan2(horizFlee.x, horizFlee.z);
-            }
-            d.pos.y = std::max(d.pos.y, mapdim::kCurbTop);   // never below curb
-            d.gaitPhase += dt * 12.0f;   // fast gait during flee
-
-            // Collision push-out from world boxes.
-            // Box convention: .mn.x/.mx.x = X range, .mn.z/.mx.z = Z range, .mn.y/.mx.y = Y height.
-            const float dogR = 0.25f;   // generous dog radius (body + buffer)
-            glm::vec2 cxz(d.pos.x, d.pos.z);
-            // Dog's height range relative to its position.
-            float dogYMin = d.pos.y - 0.3f;   // feet
-            float dogYMax = d.pos.y + 0.5f;   // top of head
-            for (const Box& bx : world.boxes()) {
-                // Y overlap: only collide if box spans the dog's height.
-                if (dogYMax <= bx.mn.y || dogYMin >= bx.mx.y) continue;
-                // XZ: test if circle-centre is inside the expanded box.
-                float bxMin[2] = { bx.mn.x - dogR, bx.mn.z - dogR };
-                float bxMax[2] = { bx.mx.x + dogR, bx.mx.z + dogR };
-                if (cxz.x > bxMin[0] && cxz.x < bxMax[0] &&
-                    cxz.y > bxMin[1] && cxz.y < bxMax[1]) {
-                    // Push out along the axis with smallest overlap.
-                    float ox = std::min(bxMax[0] - cxz.x, cxz.x - bxMin[0]);
-                    float oy = std::min(bxMax[1] - cxz.y, cxz.y - bxMin[1]);
-                    // Push direction: towards the expanded-box edge.
-                    float midX = (bxMin[0] + bxMax[0]) * 0.5f;
-                    float midZ = (bxMin[1] + bxMax[1]) * 0.5f;
-                    if (ox < oy) {
-                        d.pos.x += (cxz.x < midX ? -ox : ox);
-                    } else {
-                        d.pos.z += (cxz.y < midZ ? -oy : oy);
-                    }
+        switch (d.state) {
+        case DogState::Idle:
+        case DogState::Patrol: {
+            d.state = DogState::Patrol;
+            if (d.pauseTimer > 0.0f) {
+                d.pauseTimer -= dt;
+                moveDog(d, glm::vec2(0.0f), 0.0f, dt, world);
+            } else {
+                glm::vec3 tgt = d.patrolTarget ? d.patrolB : d.patrolA;
+                glm::vec2 to(tgt.x - d.pos.x, tgt.z - d.pos.z);
+                float dist = glm::length(to);
+                if (dist < 0.08f) {
+                    d.patrolTarget ^= 1;
+                    d.pauseTimer = 2.0f + 0.8f * std::sin(d.pos.z * 7.0f);   // sniff around a bit
+                } else {
+                    moveDog(d, to, std::min(0.9f, dist / dt), dt, world);
                 }
             }
-            // Clamp Y to patrol (porch) level.
-            d.pos.y = std::max(d.pos.y, d.patrolA.y);
-
-            if (d.fleeTimer <= 0.0f) {
-                d.state = DogState::Idle;
-                d.barkTimer = 2.0f;   // calm down for 2 seconds before barking again
+            if (catDist < 5.0f && d.barkCooldown <= 0.0f) {   // spotted the cat: bark at it
+                d.state = DogState::Alert;
+                d.stateTimer = 4.0f;
             }
-            continue;
+            break;
         }
-
-        // ---------------------------------------------------------------- Patrol
-        if (d.state == DogState::Patrol) {
-            d.patrolT += d.patrolDir * dt * 0.15f;
-            if (d.patrolT >= 1.0f) {
-                d.patrolT = 1.0f;
-                d.patrolDir = -1.0f;
-            } else if (d.patrolT <= 0.0f) {
-                d.patrolT = 0.0f;
-                d.patrolDir = 1.0f;
+        case DogState::Alert:
+            moveDog(d, glm::vec2(0.0f), 0.0f, dt, world);
+            d.yaw = approachAngle(d.yaw, std::atan2(catPos.x - d.pos.x, catPos.z - d.pos.z), 6.0f * dt);
+            targetJaw = std::fmod(d.stateTimer, 0.6f) < 0.25f ? 1.0f : 0.0f;   // woof... woof...
+            d.stateTimer -= dt;
+            if (d.stateTimer <= 0.0f) { d.state = DogState::Patrol; d.barkCooldown = 6.0f; }
+            break;
+        case DogState::Flee:
+            moveDog(d, glm::vec2(d.fleeDir.x, d.fleeDir.z), 3.2f, dt, world);
+            d.stateTimer -= dt;
+            if (d.stateTimer <= 0.0f) { d.state = DogState::Return; d.returnStage = 0; d.stuckTimer = 0.0f; }
+            break;
+        case DogState::Routed:   // run off, then lie down and sulk until healed
+            d.stateTimer -= dt;
+            if (d.stateTimer > 10.0f) moveDog(d, glm::vec2(d.fleeDir.x, d.fleeDir.z), 3.6f, dt, world);
+            else { moveDog(d, glm::vec2(0.0f), 0.0f, dt, world); targetLie = 1.0f; }
+            if (d.stateTimer <= 0.0f) {
+                d.health = d.maxHealth;
+                d.state = DogState::Return;
+                d.returnStage = 0;
+                d.stuckTimer = 0.0f;
             }
-
-            // Move toward current patrol target.
-            glm::vec3 target = glm::mix(d.patrolA, d.patrolB, d.patrolT);
-            glm::vec3 dir = glm::normalize(glm::vec3(target.x - d.pos.x, 0.0f, target.z - d.pos.z));
-            d.pos.x += dir.x * d.speed * dt;
-            d.pos.z += dir.z * d.speed * dt;
-            // Clamp Y to patrol height.
-            d.pos.y = d.patrolA.y;
-
-            // Face direction of travel.
-            glm::vec2 moveDir2 = glm::normalize(glm::vec2(d.patrolB.x - d.patrolA.x,
-                                                          d.patrolB.z - d.patrolA.z)) * d.patrolDir;
-            d.yaw = std::atan2(moveDir2.x, moveDir2.y);
-
-            d.gaitPhase += dt * 8.0f;
-            d.tailWag += dt * 3.0f;   // wagging while relaxed
-
-            // Check distance to cat for barking.
-            float distToCat = glm::length(glm::vec2(d.pos.x, d.pos.z) - glm::vec2(catPos.x, catPos.z));
-            if (distToCat < 8.0f) {
-                d.barkTimer -= dt;
-                if (d.barkTimer <= 0.0f) {
-                    if (distToCat < 5.0f) {
-                        d.state = DogState::Alert;
-                        d.barkTimer = 8.0f + distToCat * 0.5f;
-                    } else {
-                        d.barkTimer = 5.0f + distToCat;
-                    }
-                }
+            break;
+        case DogState::Return: {   // walk back to the porch via the front steps
+            if (d.returnStage == 0 && d.pos.y >= d.patrolA.y - 0.05f) d.returnStage = 1;   // still on the porch
+            glm::vec3 tgt = d.returnStage == 0 ? d.approach : d.patrolA;
+            glm::vec2 to(tgt.x - d.pos.x, tgt.z - d.pos.z);
+            float dist = glm::length(to);
+            if (dist < 0.15f) {
+                if (d.returnStage == 0) d.returnStage = 1;
+                else { d.state = DogState::Patrol; d.patrolTarget = 1; break; }
             }
-        }
-
-        // --------------------------------------------------------------- Idle
-        if (d.state == DogState::Idle) {
-            d.tailWag += dt * 0.5f;
-            d.barkTimer -= dt;
-            if (d.barkTimer <= 0.0f) {
+            moveDog(d, to, std::min(1.3f, dist / dt), dt, world);
+            d.stuckTimer = d.speed < 0.05f ? d.stuckTimer + dt : 0.0f;
+            if (d.stuckTimer > 3.0f) {   // FUTURE(AI): real pathfinding; for now hop home
+                d.pos = d.patrolA;
                 d.state = DogState::Patrol;
             }
+            break;
         }
-
-        // --------------------------------------------------------------- Alert
-        if (d.state == DogState::Alert) {
-            d.tailWag = 0.0f;   // tail stiff when alert
-            d.yaw = std::atan2(catPos.x - d.pos.x, catPos.z - d.pos.z);
-            d.barkTimer -= dt;
-            if (d.barkTimer <= 0.0f) {
-                d.state = DogState::Patrol;
-            }
         }
+        d.gaitPhase = std::fmod(d.gaitPhase + dt * d.speed / (d.speed > 1.5f ? 0.9f : 0.55f), 1.0f);
+        d.tailWag += dt * (d.state == DogState::Patrol ? 9.0f : 3.0f);
+        d.lie = expApproach(d.lie, targetLie, 3.0f, dt);
+        d.jaw = expApproach(d.jaw, targetJaw, 18.0f, dt);
     }
-}
-
-float NpcSystem::checkAttack(const glm::vec3& catPos, float catYaw, float attackMult) {
-    const float kRange = 1.5f;
-    const float kHalfArc = glm::pi<float>() / 4.0f;  // 45 degrees
-    const glm::vec3 catForward(std::sin(catYaw), 0.0f, std::cos(catYaw));
-
-    for (Dog& d : dogs_) {
-        // Compute 2D direction from cat to dog.
-        glm::vec3 toDog(d.pos.x - catPos.x, 0.0f, d.pos.z - catPos.z);
-        float dist = glm::length(toDog);
-
-        // Out of range.
-        if (dist > kRange || dist < 1e-4f) continue;
-
-        // Check angle: is the dog within the 45° arc centered on cat's facing direction?
-        glm::vec3 dir = toDog / dist;
-        float cosAngle = glm::clamp(glm::dot(catForward, dir), -1.0f, 1.0f);
-        float angle = std::acos(cosAngle);
-
-        if (angle > kHalfArc) continue;
-
-        // Dog is in range and within the arc — calculate damage.
-        float damage = 1.0f * attackMult * d.armorRating;
-
-        // Apply damage: trigger flee, hit flash.
-        d.state = DogState::Flee;
-        d.fleeDir = glm::vec3(d.pos.x - catPos.x, 0.0f, d.pos.z - catPos.z);
-        d.fleeTimer = 4.0f;
-        d.hitTimer = 0.3f;
-
-        // Return the damage dealt (caller will show damage number).
-        lastDamageDealt_ = damage;
-        lastHitPos_ = catPos + catForward * dist * 0.5f;
-        return damage;
-    }
-    lastDamageDealt_ = 0.0f;
-    return 0.0f;
 }
 
 void NpcSystem::reactToCat(const glm::vec3& catPos, float catSpeed, float catNoise) {
     for (Dog& d : dogs_) {
-        // Use XZ distance (ignore height difference — dog on porch, cat on street).
-        float dist = glm::length(glm::vec2(d.pos.x, d.pos.z) - glm::vec2(catPos.x, catPos.z));
-        // If cat is close and moving fast, or very noisy, dog flees.
-        if (dist < 2.5f && catSpeed > 2.0f) {
+        if (d.state == DogState::Flee || d.state == DogState::Routed) continue;
+        float dist = glm::length(glm::vec2(d.pos.x - catPos.x, d.pos.z - catPos.z));
+        bool startled = (dist < 2.5f && catSpeed > 2.0f) || (dist < 3.0f && catNoise > 0.7f);
+        if (startled) {
             d.fleeDir = glm::vec3(d.pos.x - catPos.x, 0.0f, d.pos.z - catPos.z);
-            d.fleeTimer = 4.0f;
+            d.stateTimer = 3.0f;
             d.state = DogState::Flee;
-        } else if (dist < 3.0f && catNoise > 0.7f) {
-            d.fleeDir = glm::vec3(d.pos.x - catPos.x, 0.0f, d.pos.z - catPos.z);
-            d.fleeTimer = 3.0f;
-            d.state = DogState::Flee;
-        }
-        // If cat is very close and quiet, dog might alert instead.
-        if (dist < 1.8f && catSpeed < 1.0f && d.state != DogState::Flee) {
-            d.state = DogState::Alert;
-            d.barkTimer = 6.0f;
+        } else if (dist < 1.8f && catSpeed < 1.0f && d.state == DogState::Patrol) {
+            d.state = DogState::Alert;   // a quiet cat right under its nose
+            d.stateTimer = 4.0f;
         }
     }
+}
+
+std::vector<DogHit> NpcSystem::checkAttack(const glm::vec3& catPos, float catYaw, float attackMult) {
+    std::vector<DogHit> hits;
+    const float kHalfArc = glm::pi<float>() / 4.0f;   // 45 degrees either side
+    const glm::vec2 fwd(std::sin(catYaw), std::cos(catYaw));
+    for (Dog& d : dogs_) {
+        if (d.state == DogState::Routed) continue;   // no kicking a dog when it's down
+        glm::vec2 to(d.pos.x - catPos.x, d.pos.z - catPos.z);
+        float dist = glm::length(to);
+        if (dist > kAttackRange || dist < 1e-4f || std::fabs(d.pos.y - catPos.y) > 0.7f) continue;
+        if (std::acos(glm::clamp(glm::dot(fwd, to / dist), -1.0f, 1.0f)) > kHalfArc) continue;
+
+        // FUTURE(COMBAT): per-weapon base damage, criticals, dogs fighting back.
+        float damage = 10.0f * attackMult * d.armorRating;
+        d.health -= damage;
+        d.hitTimer = 0.3f;
+        d.fleeDir = glm::vec3(to.x, 0.0f, to.y);
+        bool routed = d.health <= 0.0f;
+        if (routed) {
+            d.health = 0.0f;
+            d.state = DogState::Routed;
+            d.stateTimer = 14.0f;   // 4 s running away, 10 s lying low
+        } else {
+            d.state = DogState::Flee;
+            d.stateTimer = 4.0f;
+        }
+        hits.push_back({d.pos + glm::vec3(0, 0.75f, 0), damage, routed});
+    }
+    return hits;
+}
+
+bool NpcSystem::anyBarking() const {
+    for (const Dog& d : dogs_)
+        if (d.state == DogState::Alert) return true;
+    return false;
 }
 
 void NpcSystem::buildOpaque(MeshBuilder& mb, float time) const {
-    (void)time;
-    for (const Dog& d : dogs_) {
-        glm::vec4 col(vec3ToColor(DOG_COLOR));
-        if (d.state == DogState::Alert) col = glm::vec4(0.9f, 0.5f, 0.15f, 1.0f);   // reddish when alert
-        else if (d.hitTimer > 0.0f) col = glm::vec4(1.0f, 0.3f, 0.1f, 1.0f);       // bright red flash when hit
-        buildDogMesh(mb, d.pos, d.yaw, d.gaitPhase, d.tailWag, col, MAT_FUR);
-    }
+    for (const Dog& d : dogs_) buildDogMesh(mb, d, time);
 }
 
 // ============================================================================
-// World integration: place dogs on porches
+// World integration: each dog guards the porch of a house on the west side.
 // ============================================================================
 void World::addDogs(Rng& rng) {
     (void)rng;
-    // Dog 1: porch of W-05 (shotgun, cream) - front left area.
-    {
-        glm::vec3 pos(5.5f, mapdim::kCurbTop + 0.38f, 50.0f);
-        glm::vec3 a(5.0f, mapdim::kCurbTop + 0.38f, 49.0f);
-        glm::vec3 b(6.0f, mapdim::kCurbTop + 0.38f, 51.0f);
-        dogs_.emplace_back();
-        dogs_.back().pos = pos;
-        dogs_.back().patrolA = a;
-        dogs_.back().patrolB = b;
-        dogs_.back().patrolT = 0.5f;
-        dogs_.back().state = DogState::Patrol;
-        dogs_.back().barkTimer = 5.0f;
-    }
-    // Dog 2: porch of W-08 (shotgun) - front right area.
-    {
-        glm::vec3 pos(5.8f, mapdim::kCurbTop + 0.38f, 78.0f);
-        glm::vec3 a(5.3f, mapdim::kCurbTop + 0.38f, 77.0f);
-        glm::vec3 b(6.3f, mapdim::kCurbTop + 0.38f, 79.0f);
-        dogs_.emplace_back();
-        dogs_.back().pos = pos;
-        dogs_.back().patrolA = a;
-        dogs_.back().patrolB = b;
-        dogs_.back().patrolT = 0.3f;
-        dogs_.back().state = DogState::Patrol;
-        dogs_.back().barkTimer = 8.0f;
+    struct Spec { const char* house; glm::vec3 coat, markings, collar; bool floppy; };
+    const Spec specs[] = {
+        {"W-05", {0.62f, 0.45f, 0.27f}, {0.9f, 0.82f, 0.65f}, {0.75f, 0.12f, 0.12f}, false},   // tan shepherd mix
+        {"W-08", {0.13f, 0.12f, 0.12f}, {0.85f, 0.83f, 0.8f}, {0.15f, 0.35f, 0.75f}, true},    // black lab mix
+    };
+    for (const Spec& s : specs) {
+        const Door* door = nullptr;
+        for (const Door& dr : doors_)
+            if (dr.label == s.house) door = &dr;
+        if (!door) continue;
+        // Door is 0.4 m in front of the facade; the porch is 2 m deep, steps 0.9 m beyond.
+        const float toStreet = door->pos.x < 0.0f ? 1.0f : -1.0f;
+        glm::vec3 c = door->pos + glm::vec3(toStreet * 0.6f, 0, 0);
+        Dog d;
+        d.patrolA = c + glm::vec3(0, 0, -1.2f);
+        d.patrolB = c + glm::vec3(0, 0, 1.2f);
+        d.approach = glm::vec3(door->pos.x + toStreet * 3.1f, mapdim::kCurbTop, door->pos.z);
+        d.pos = c;
+        d.yaw = toStreet > 0.0f ? PI * 0.5f : -PI * 0.5f;
+        d.coat = s.coat;
+        d.markings = s.markings;
+        d.collar = s.collar;
+        d.floppyEars = s.floppy;
+        dogs_.push_back(d);
     }
 }
-
-void NpcSystem::loadDogs(const std::vector<Dog>& worldDogs) { dogs_ = worldDogs; }
 
 } // namespace catops

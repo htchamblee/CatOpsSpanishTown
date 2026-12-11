@@ -14,7 +14,6 @@ namespace catops {
 namespace {
 const float PI = 3.14159265f;
 const glm::vec3 kSunDir = glm::normalize(glm::vec3(-0.45f, 0.78f, 0.42f));   // afternoon sun from the south-west
-const glm::vec3 kSky(0.62f, 0.76f, 0.9f);
 const float kFog = 0.0016f;
 // Day/night cycle (full cycle = 240 real seconds).
 // Returns sun direction (y < 0 = below horizon = night) and sky color.
@@ -72,6 +71,7 @@ int Game::run(const Options& opt) {
     glfwSetKeyCallback(window_, onKey);
 
     world_.build();
+    dayTime_ = opt.demo ? 0.5f : 0.3f;   // start mid-morning (demo: frozen at noon)
     npc_.loadDogs(world_.dogs());
     effects_.setMaxParticles(opt_.maxParticles);
     renderer_.init(window_, opt.validation);
@@ -105,7 +105,11 @@ int Game::run(const Options& opt) {
             if (input_.captured()) input_.setCaptured(false);
             else glfwSetWindowShouldClose(window_, GLFW_TRUE);
         }
-        if (!input_.captured() && input_.mousePressed(GLFW_MOUSE_BUTTON_LEFT)) input_.setCaptured(true);
+        clickConsumed_ = false;
+        if (!input_.captured() && input_.mousePressed(GLFW_MOUSE_BUTTON_LEFT)) {
+            input_.setCaptured(true);
+            clickConsumed_ = true;   // this click only grabs the mouse
+        }
         if (input_.pressed(GLFW_KEY_F1)) showOverlay_ = !showOverlay_;
         if (input_.pressed(GLFW_KEY_F2)) camera_.overview = (camera_.overview + 1) % 3;   // map views of the block
 
@@ -193,18 +197,18 @@ void Game::update(float dt, bool first) {
 
     player_.update(dt, time_, in, world_);
     inventory_.update(dt, ctx);
-    npc_.update(dt, time_, player_.pos, world_);
+    npc_.update(dt, player_.pos, world_);
     npc_.reactToCat(player_.pos, glm::length(player_.vel), player_.noise);
 
-    // Left-click basic attack: claw swipe in a 45° arc.
-    if (input_.mousePressed(GLFW_MOUSE_BUTTON_LEFT) && player_.attackCooldown_ <= 0.0f && player_.canAct()) {
+    // Left-click basic attack: claw swipe in a 90-degree arc in front of the cat.
+    // The click that recaptures the mouse after Esc is not an attack.
+    if (first && !clickConsumed_ && input_.captured() && input_.mousePressed(GLFW_MOUSE_BUTTON_LEFT) &&
+        player_.attackCooldown_ <= 0.0f && player_.canAct()) {
         player_.attackCooldown_ = 0.3f;
-        float damage = npc_.checkAttack(player_.pos, player_.yaw, player_.stats.attackMult);
-        if (damage > 0.0f) {
-            // Show damage number floating above the hit position.
-            effects_.showDamage(npc_.lastHitPos() + glm::vec3(0.0f, 0.5f, 0.0f), damage);
-            // Emit hit particles at the impact point.
-            effects_.dustBurst(npc_.lastHitPos(), glm::vec3(0.9f, 0.4f, 0.15f));
+        for (const DogHit& h : npc_.checkAttack(player_.pos, player_.yaw, player_.stats.attackMult)) {
+            effects_.showDamage(h.pos, h.damage);
+            effects_.dustBurst(h.pos - glm::vec3(0, 0.4f, 0), glm::vec3(0.9f, 0.4f, 0.15f));
+            if (h.routed) say("The dog yelps and bolts. Nobody messes with the feral of 8th Street.");
         }
     }
 
@@ -218,7 +222,7 @@ void Game::update(float dt, bool first) {
     float dist = 1.9f;
     if (player_.action == Action::Smoking) dist = 1.35f;
     else if (player_.climbing) dist = 2.3f;
-    else if (player_.sprinting) dist = 2.4f;
+    else if (player_.isSprinting()) dist = 2.4f;
     else if (player_.crouching) dist = 1.55f;
     glm::vec3 focus = player_.pose().pos + glm::vec3(0, player_.crouching ? 0.28f : 0.45f, 0);
     // Under a car / low porch: keep the camera's focus below the ceiling so it can look along the gap.
@@ -282,7 +286,7 @@ void Game::render(float frameDt) {
     effects_.buildTransparent(dynTransparent_, camera_.position(), camRight, camUp);
     // Damage numbers as screen-space UI overlay.
     float dmgAspect = renderer_.height() > 0 ? float(renderer_.width()) / float(renderer_.height()) : 16.0f / 9.0f;
-    effects_.buildDamageUI(ui_, camera_.projection(dmgAspect) * view, renderer_.width(), renderer_.height());
+    effects_.buildDamageUI(ui_, camera_.projection(dmgAspect) * view, int(renderer_.width()), int(renderer_.height()));
     if (showOverlay_) buildOverlay(ui_);
 
     FrameParams fp;
@@ -291,10 +295,6 @@ void Game::render(float frameDt) {
     fp.camPos = camera_.position();
     fp.sunDir = computeSunDir(dayTime_);
     fp.skyColor = computeSkyColor(dayTime_);
-    // Debug: print sun dir and dayTime every 3 seconds.
-    static float dbgPrintT = 0.0f;
-    dbgPrintT += frameDt;
-    if (dbgPrintT >= 1.0f) { dbgPrintT = 0.0f; std::printf("[daytime] dayTime=%.4f sunY=%.4f\n", dayTime_, -cosf(dayTime_ * 2.0f * PI)); }
     // Fog thicker at dawn/dusk (low sun angle)
     float sunElev = -cosf(dayTime_ * 2.0f * PI);
     float fogBoost = std::max(0.0f, 1.0f - sunElev * 2.0f); fp.fogDensity = kFog * (0.5f + fogBoost * 0.8f);
@@ -335,13 +335,14 @@ void Game::buildOverlay(MeshBuilder& ui) {
     else if (p.action == Action::Scratching) st = "SCRATCHING";
     else if (p.action == Action::Picking) st = "PICKING LOCK";
     else if (!p.grounded) st = "AIRBORNE";
-    else if (p.sprinting) st = "SPRINTING";
+    else if (p.isSprinting()) st = "SPRINTING";
     else if (p.crouching) st = glm::length(glm::vec2(p.vel.x, p.vel.z)) > 0.1f ? "SNEAKING" : "CROUCHED";
     else st = glm::length(glm::vec2(p.vel.x, p.vel.z)) > 0.1f ? "WALKING" : "IDLE";
     if (p.wallPress) st += " | AGAINST WALL";
     if (p.vis.underCover) st += " | UNDER COVER";
     if (p.vis.inTallGrass) st += " | TALL GRASS";
     if (p.vis.inBush) st += " | IN BUSH";
+    if (npc_.anyBarking()) st += " | DOG BARKING";
     lines.push_back({"STATE: " + st, white});
 
     int bars = int(std::round(p.stats.adrenaline / 5.0f));

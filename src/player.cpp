@@ -62,6 +62,8 @@ void Player::reset(const glm::vec3& p, float y) {
     vel = glm::vec3(0.0f);
     grounded = true;
     climbing = wallPress = false;
+    sprinting = crouching = crouchToggled = crouchSuppressed_ = false;
+    lungeSpeed_ = stillTimer_ = 0.0f;
     action = Action::None;
 }
 
@@ -113,7 +115,8 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
 
     // Crouch: Ctrl = hold, C = toggle. Forced while something is overhead (under a car).
     if (in.crouchToggle) crouchToggled = !crouchToggled;
-    bool wantCrouch = in.crouchHeld || crouchToggled;
+    if (!in.crouchHeld) crouchSuppressed_ = false;   // a lunge overrides Ctrl until it's released
+    bool wantCrouch = (in.crouchHeld && !crouchSuppressed_) || crouchToggled;
     glm::vec2 xz(pos.x, pos.z);
     float ceil = world.ceilingAbove(xz, kRadius * 0.9f, pos.y + 0.05f, pos.y + kStandH);
     bool blocked = ceil < pos.y + kStandH;
@@ -148,18 +151,23 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
         // Shift press edge: toggle sprinting only when shift goes from not-held to held.
         bool shiftDown = in.sprint;
         if (shiftDown && !shiftHeld_) {
-            if (crouching) {
-                // Lunge: clear crouch, start sprinting with speed boost.
+            if (crouching && !blocked) {
+                // Lunge: clear crouch (toggle or held Ctrl), start sprinting with a speed burst.
                 crouchToggled = false;
+                crouchSuppressed_ = in.crouchHeld;
                 crouching = false;
                 height = kStandH;
                 sprinting = true;
                 lungeSpeed_ = 8.0f;
-            } else {
+            } else if (!crouching) {
                 sprinting = !sprinting;
             }
+            // Under a car or porch (blocked): no room to lunge; stay crouched.
         }
         shiftHeld_ = shiftDown;
+        // Sprint is a toggle, but it switches itself off once the cat stops moving.
+        stillTimer_ = glm::length(wish) < 0.1f ? stillTimer_ + dt : 0.0f;
+        if (stillTimer_ > 0.25f) sprinting = false;
         if (in.jump && grounded) {
             // Space while pushing into a tree trunk = start climbing.
             glm::vec2 fwd = glm::length(wish) > 0.1f ? glm::normalize(wish) : glm::vec2(std::sin(yaw), std::cos(yaw));
@@ -192,7 +200,7 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
     }
 
     // Wall press (MGS-style): push into a tall surface for a moment while walking/sneaking.
-    if (grounded && !climbing && action == Action::None && !sprinting) {
+    if (grounded && !climbing && action == Action::None && !isSprinting()) {
         glm::vec2 p(pos.x, pos.z);
         if (!wallPress) {
             bool pushing = false;
@@ -230,8 +238,7 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
     if (climbing) n = 0.25f * std::fabs(in.move.y);
     else if (grounded && action == Action::None) {
         // Sprint effects only when actually moving (not idle or crouched).
-        bool isSprinting = sprinting && speedNow_ > 0.1f && !crouching;
-        if (isSprinting) n = 0.9f;
+        if (isSprinting()) n = 0.9f;
         else if (crouching) n = 0.08f * std::min(1.0f, speedNow_ / kSneak);
         else n = 0.3f * std::min(1.0f, speedNow_ / kWalk);
         if (speedNow_ > 0.1f) {
@@ -257,7 +264,7 @@ void Player::moveAndCollide(float dt, const glm::vec2& wishIn, const World& worl
     glm::vec2 wish = wishIn;
     float speed = crouching ? kSneak : (sprinting ? kSprint : kWalk);
     // Lunge: temporary speed override when lunging out of crouch.
-    if (lungeSpeed_ > 0.01f) speed = lungeSpeed_;
+    if (lungeSpeed_ > 0.01f) speed = std::max(speed, lungeSpeed_);   // burst on top of sprint, never slower
     speed *= stats.speedMult;
     glm::vec2 tangent(-wallNormal_.y, wallNormal_.x);
     if (wallPress) {
@@ -452,8 +459,7 @@ void Player::updateStats(float dt) {
     float baseline = buffs.catnip > 0.0f ? 85.0f : (buffs.cool > 0.0f ? 10.0f : 20.0f);
     float& a = stats.adrenaline;
     // Sprint adrenaline only when actually moving (not idle or crouched).
-    bool isSprinting = sprinting && speedNow_ > 0.1f && !crouching;
-    if (isSprinting) a += 9.0f * dt;
+    if (isSprinting()) a += 9.0f * dt;
     else {
         float rate = buffs.catnip > 0.0f ? 0.8f : 0.12f;
         a += (baseline - a) * (1.0f - std::exp(-dt * rate));
@@ -491,7 +497,7 @@ void Player::updateVisibility(const World& world) {
     if (climbing) val *= 1.1f;
     else if (!grounded) val *= 1.2f;
     else if (action == Action::Smoking) val *= 1.05f;   // ember + smoke plume
-    else if (sprinting && speedNow_ > 0.1f && !crouching) val *= 1.35f;
+    else if (isSprinting()) val *= 1.35f;
     else if (crouching) val *= speedNow_ > 0.1f ? 0.6f : 0.5f;
     else val *= speedNow_ > 0.1f ? 0.95f : 0.85f;
 
@@ -533,7 +539,7 @@ CatPose Player::pose() const {
         P.bodyPitch = std::clamp(vel.y * 0.08f, -0.4f, 0.4f);
         P.hipHeight = 0.16f;
         P.tailUp = 0.5f;
-    } else if (sprinting && speedNow_ > 0.1f && !crouching) {
+    } else if (isSprinting()) {
         P.gallop = true;
         P.stride = 0.11f;
         P.lift = 0.05f;

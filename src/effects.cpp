@@ -219,7 +219,7 @@ void Effects::buildTransparent(MeshBuilder& mb, const glm::vec3& camPos, const g
 void Effects::buildDamageUI(MeshBuilder& mb, const glm::mat4& viewProj, int screenWidth, int screenHeight) const {
     glm::vec3 R(1.0f, 0.0f, 0.0f);
     glm::vec3 D(0.0f, 1.0f, 0.0f);  // +Y = down in screen space
-    float px = 3.0f;  // font pixel size in screen pixels
+    const float px = std::max(2.0f, std::round(float(screenHeight) / 720.0f * 3.0f));   // font pixel, scales with resolution
 
     for (const DamageNumber& dn : damageNumbers_) {
         float t = dn.age / dn.life;
@@ -232,17 +232,19 @@ void Effects::buildDamageUI(MeshBuilder& mb, const glm::mat4& viewProj, int scre
         glm::vec4 clip = viewProj * glm::vec4(dn.pos, 1.0f);
         if (clip.w <= 0.0f) continue;  // behind camera
         float ndcX = clip.x / clip.w;
-        float sx = (ndcX + 1.0f) * 0.5f * screenWidth;
+        float sx = (ndcX + 1.0f) * 0.5f * float(screenWidth);
 
-        // Screen Y: start at world-projected Y, drift upward strongly.
+        // Screen Y: the projection already flips Y for Vulkan (NDC -1 = top), so map directly.
+        // The world position also floats upward; add a little extra screen drift.
         float ndcY = clip.y / clip.w;
-        float sy = (1.0f - ndcY) * 0.5f * screenHeight - dn.age * 200.0f;
+        float sy = (ndcY + 1.0f) * 0.5f * float(screenHeight) - dn.age * 40.0f;
 
-        // Round damage to integer for display.
         char buf[16];
         std::snprintf(buf, sizeof buf, "%.0f", dn.value);
-        drawText(mb, glm::vec3(sx, sy, 0.0f), R, D, px, buf,
-                 glm::vec4(1.0f, 0.95f, 0.85f, alpha), MAT_UNLIT);
+        float w = textWidth(buf, px) - px;
+        glm::vec3 origin(sx - w * 0.5f, sy - 3.5f * px, 0.0f);   // centred on the hit point
+        drawText(mb, origin + glm::vec3(px * 0.5f, px * 0.5f, 0.0f), R, D, px, buf, glm::vec4(0.0f, 0.0f, 0.0f, alpha * 0.7f), MAT_UNLIT);
+        drawText(mb, origin, R, D, px, buf, glm::vec4(1.0f, 0.85f, 0.3f, alpha), MAT_UNLIT);
     }
 }
 

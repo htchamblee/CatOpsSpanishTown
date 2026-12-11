@@ -243,7 +243,6 @@ void World::build() {
     buildInterstate(rng);
     addDogs(rng);
     buildBoundaries();
-    buildBoundaries();
     buildCapitol();
 }
 
