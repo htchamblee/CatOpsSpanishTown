@@ -6,6 +6,7 @@
 // can bump into it, stand on it, hide under it, or match its colour for camo.
 #include "world.h"
 #include "text.h"
+#include "world_common.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
@@ -18,47 +19,6 @@ namespace catops {
 using namespace mapdim;
 
 namespace {
-const float PI = 3.14159265f;
-const glm::vec3 UP(0, 1, 0);
-const float L = kBlockLength;
-
-const uint32_t kRoofPalette[] = {0x4A4B50, 0x3D6B55, 0x5A4A42, 0xA3A8AE, 0x55595F};
-const uint32_t kShutterPalette[] = {0x2E4A3A, 0x1F2A36, 0x6B2B3A, 0xF3F1E7, 0x3B5C7A};
-const uint32_t kCarPalette[] = {0x8FA3A0, 0xC9CDD2, 0x2E2E30, 0xD9D4C7, 0x9E2B25, 0x2F4F7F, 0x6F8F6A, 0x7B8A93};
-
-const glm::vec4 kTrim = hexColor(0xF4F2EA);
-const glm::vec4 kGlass = hexColor(0x2B3A4A);
-const glm::vec4 kConcrete = hexColor(0xB5B2AA);
-const glm::vec4 kAsphalt = hexColor(0x3A3B3E);
-const glm::vec4 kGrass = hexColor(0x5E8C3A);
-const glm::vec4 kBrick = hexColor(0x9A4A3A);
-const glm::vec4 kBark = hexColor(0x4F4034);
-const glm::vec4 kFenceWood = hexColor(0x8A6A4A);
-const glm::vec4 kPorchWood = hexColor(0x9B8468);
-const glm::vec4 kLeaf = hexColor(0x2F5A2A);
-const glm::vec4 kMoss = hexColor(0x9AA38A);
-
-template <size_t N>
-glm::vec4 pick(Rng& r, const uint32_t (&arr)[N]) { return hexColor(arr[size_t(r.irange(0, int(N) - 1))]); }
-
-glm::vec4 jitter(const glm::vec4& c, Rng& r, float amt) {
-    float k = 1.0f + r.range(-amt, amt);
-    return glm::vec4(glm::clamp(glm::vec3(c) * k, 0.0f, 1.0f), c.a);
-}
-
-// Instanced plants pick their variant and yaw from a hash of where they stand, not
-// from the layout stream, so adding or changing prototypes never reshuffles the map.
-uint32_t posHash(const glm::vec3& p, uint32_t salt) {
-    uint32_t h = salt * 0x9E3779B9u;
-    for (float f : {p.x, p.y, p.z}) {
-        uint32_t u = uint32_t(int32_t(std::lround(f * 100.0f)));
-        h ^= u + 0x7F4A7C15u + (h << 6) + (h >> 2);
-        h *= 0x85EBCA6Bu;
-        h ^= h >> 13;
-    }
-    return h;
-}
-float hash01(uint32_t h) { return float(h >> 8) * (1.0f / 16777216.0f); }
 
 // The layout stream (fences, porch sides, roof colours, which yards get trees...)
 // was tuned against Street View while each tree and bush still drew its geometry
@@ -345,9 +305,13 @@ void World::build() {
     buildCornerSign({kLaneX + kLaneHalf + 0.6f, kCurbTop, kSTRHalf + 1.6f}, {0, 0, 1}, "BUNGALOW LN", "SPANISH TOWN RD",
                     false, {0, 0, 0});
 
-    buildBackdrop(rng);
+    // The placeholder rows that stood in for the neighbouring blocks are gone (the real
+    // blocks come from OpenStreetMap below), but they still consume their layout draws
+    // so the dogs and the I-110 traffic come out exactly as before.
+    collidersOnly([&] { buildBackdrop(rng); });
     buildInterstate(rng);
     addDogs(rng);
+    buildNeighborhood();   // the rest of Spanish Town (own random stream)
     buildBoundaries();
     buildCapitol();
     finalizeScene();
@@ -375,7 +339,7 @@ template <class Item> void World::buildGrid(Grid& g, const std::vector<Item>& it
     if (items.empty()) { lo = hi = glm::vec2(0.0f); }
     // Huge boxes (ground beyond the map, invisible walls) would make the grid enormous;
     // clamp its extent and let edge cells catch everything outside.
-    lo = glm::max(lo, glm::vec2(-300.0f, -300.0f));
+    lo = glm::max(lo, glm::vec2(-480.0f, -330.0f));
     hi = glm::min(hi, glm::vec2(400.0f, kBlockLength + 300.0f));
     g.origin = lo;
     g.nx = std::max(1, int(std::ceil((hi.x - lo.x) / kGridCell)));
@@ -404,41 +368,6 @@ template <class F> void World::forEachIn(const Grid& g, std::vector<uint32_t>& s
             }
 }
 
-// ============================================================================
-// Ground: one asphalt plane at y = 0 (all streets), raised blocks on top.
-// ============================================================================
-void World::buildGround() {
-    mesh_.groundRect(-200.0f, -110.0f, 260.0f, L + 110.0f, 0.0f, kAsphalt, MAT_ASPHALT);
-
-    glm::vec4 yellow = hexColor(0xD8B33A), white = hexColor(0xE8E8E2);
-    for (float off : {-0.13f, 0.03f}) mesh_.groundRect(-200.0f, L + off, kI110West, L + off + 0.1f, 0.006f, yellow, MAT_FLAT);
-    for (float cx : {0.0f, kNinthX})   // crosswalks on 8th and 9th at both ends
-        for (float x = -kRoadHalf + 0.5f; x < kRoadHalf - 0.4f; x += 0.8f) {
-            mesh_.groundRect(cx + x, kSTRHalf + 0.5f, cx + x + 0.4f, kSTRHalf + 2.3f, 0.006f, white, MAT_FLAT);
-            mesh_.groundRect(cx + x, L - kNorthStHalf - 2.3f, cx + x + 0.4f, L - kNorthStHalf - 0.5f, 0.006f, white, MAT_FLAT);
-        }
-
-    const Edge side{kStripW, kWalkW}, cross{kCrossStrip, kWalkW}, none{0.0f, 0.0f}, walkOnly{0.2f, kWalkW};
-    const float laneW = kLaneX - kLaneHalf, laneE = kLaneX + kLaneHalf;
-    // The two playable blocks.
-    blockGround(laneE, -kRoadHalf, kSTRHalf, L - kNorthStHalf, none, side, cross, cross);                   // 8th <-> Bungalow Ln
-    blockGround(kRoadHalf, kNinthX - kRoadHalf, kSTRHalf, L - kNorthStHalf, side, side, cross, cross);       // 8th <-> 9th
-    // West of Bungalow Ln (Lucilla Ln runs west between kLucillaZ0 and kLucillaZ1).
-    blockGround(-200.0f, laneW, kSTRHalf, kLucillaZ0, none, none, cross, walkOnly);
-    blockGround(-200.0f, laneW, kLucillaZ1, L - kNorthStHalf, none, none, walkOnly, cross);
-    // East of 9th: a wooded strip before I-110.
-    for (auto zz : {glm::vec2(-110.0f, -kSTRHalf), glm::vec2(kSTRHalf, L - kNorthStHalf), glm::vec2(L + kNorthStHalf, L + 110.0f)})
-        blockGround(kNinthX + kRoadHalf, kI110West, zz.x, zz.y, walkOnly, none, none, none);
-    // Blocks across the cross streets.
-    for (float zs : {-1.0f, 1.0f}) {
-        float za = zs < 0 ? -110.0f : L + kNorthStHalf, zb = zs < 0 ? -kSTRHalf : L + 110.0f;
-        Edge n = zs < 0 ? none : cross, s = zs < 0 ? cross : none;
-        blockGround(-200.0f, -kRoadHalf, za, zb, none, side, n, s);
-        blockGround(kRoadHalf, kNinthX - kRoadHalf, za, zb, side, side, n, s);
-    }
-    // Far side of I-110.
-    blockGround(kI110East, 260.0f, -110.0f, L + 110.0f, walkOnly, none, none, none);
-}
 
 // ============================================================================
 // Parcels
@@ -1619,14 +1548,14 @@ void World::buildInterstate(Rng& rng) {
     // I-110 just east of N 9th, with Spanish Town Rd and North St bridging over it.
     const float x0 = kI110West, x1 = kI110East, mid = (kI110West + kI110East) * 0.5f;
     const glm::vec4 white = hexColor(0xE8E8E2), yellow = hexColor(0xD8B33A), conc = hexColor(0xA8A59E);
-    mesh_.groundRect(x0 + 1.0f, -110.0f, x0 + 1.15f, L + 110.0f, 0.006f, white, MAT_FLAT);
-    mesh_.groundRect(mid - 1.6f, -110.0f, mid - 1.45f, L + 110.0f, 0.006f, yellow, MAT_FLAT);
-    mesh_.groundRect(mid + 1.45f, -110.0f, mid + 1.6f, L + 110.0f, 0.006f, yellow, MAT_FLAT);
-    mesh_.groundRect(x1 - 1.15f, -110.0f, x1 - 1.0f, L + 110.0f, 0.006f, white, MAT_FLAT);
+    mesh_.groundRect(x0 + 1.0f, -255.0f, x0 + 1.15f, L + 110.0f, 0.006f, white, MAT_FLAT);
+    mesh_.groundRect(mid - 1.6f, -255.0f, mid - 1.45f, L + 110.0f, 0.006f, yellow, MAT_FLAT);
+    mesh_.groundRect(mid + 1.45f, -255.0f, mid + 1.6f, L + 110.0f, 0.006f, yellow, MAT_FLAT);
+    mesh_.groundRect(x1 - 1.15f, -255.0f, x1 - 1.0f, L + 110.0f, 0.006f, white, MAT_FLAT);
     for (float x : {x0 + 4.6f, x0 + 8.2f, x0 + 11.8f, x0 + 15.4f, mid + 5.2f, mid + 8.8f, mid + 12.4f, mid + 16.0f})
         for (float z = -100.0f; z < L + 100.0f; z += 12.0f) mesh_.groundRect(x, z, x + 0.15f, z + 3.0f, 0.006f, white, MAT_FLAT);
-    visual({mid - 0.3f, 0.0f, -110.0f}, {mid + 0.3f, 0.85f, L + 110.0f}, conc, MAT_CONCRETE);   // median barrier
-    for (float x : {x0, x1 - 0.4f}) visual({x, 0.0f, -110.0f}, {x + 0.4f, 0.85f, L + 110.0f}, conc, MAT_CONCRETE);
+    visual({mid - 0.3f, 0.0f, -255.0f}, {mid + 0.3f, 0.85f, L + 110.0f}, conc, MAT_CONCRETE);   // median barrier
+    for (float x : {x0, x1 - 0.4f}) visual({x, 0.0f, -255.0f}, {x + 0.4f, 0.85f, L + 110.0f}, conc, MAT_CONCRETE);
     for (float zc : {0.0f, L}) {   // overpasses for the cross streets
         float hw = zc == 0.0f ? kSTRHalf + 1.0f : kNorthStHalf + 1.0f;
         visual({x0 - 2.0f, 5.6f, zc - hw}, {x1 + 2.0f, 6.4f, zc + hw}, conc, MAT_CONCRETE);
@@ -1655,31 +1584,7 @@ void World::buildInterstate(Rng& rng) {
     }
 }
 
-void World::buildBoundaries() {
-    // Invisible walls around the demo area: Bungalow Ln to N 9th, Spanish Town Rd to North St.
-    // FUTURE(MAP): replace with streaming into the rest of Spanish Town.
-    const glm::vec3 c(0.5f);
-    const uint32_t f = COL_SOLID | COL_NO_CAMERA;
-    collider({kEastBound, -5.0f, -40.0f}, {kEastBound + 1.0f, 30.0f, L + 40.0f}, c, f);
-    collider({kWestBound - 1.0f, -5.0f, -40.0f}, {kWestBound, 30.0f, L + 40.0f}, c, f);
-    collider({-80.0f, -5.0f, kNorthBound - 1.0f}, {80.0f, 30.0f, kNorthBound}, c, f);
-    collider({-80.0f, -5.0f, kSouthBound}, {80.0f, 30.0f, kSouthBound + 1.0f}, c, f);
-}
 
-void World::buildCapitol() {
-    // The Louisiana State Capitol tower (~137 m) on the western skyline, a few
-    // blocks west of Spanish Town. ASSUMPTION: bearing/distance approximate.
-    const glm::vec3 c(-460.0f, 0.0f, -40.0f);
-    const glm::vec4 stone = hexColor(0xD9D2C0);
-    visual(c + glm::vec3(-45, 0, -25), c + glm::vec3(45, 22, 25), stone, MAT_FLAT);
-    visual(c + glm::vec3(-16, 0, -16), c + glm::vec3(16, 40, 16), stone, MAT_FLAT);
-    visual(c + glm::vec3(-11, 40, -11), c + glm::vec3(11, 105, 11), stone, MAT_FLAT);
-    visual(c + glm::vec3(-8, 105, -8), c + glm::vec3(8, 118, 8), stone, MAT_FLAT);
-    visual(c + glm::vec3(-5, 118, -5), c + glm::vec3(5, 128, 5), stone, MAT_FLAT);
-    mesh_.cylinder(glm::translate(glm::mat4(1.0f), c + glm::vec3(0, 128, 0)), 3.5f, 1.5f, 9.0f, stone, MAT_FLAT, 8);
-    for (int i = -2; i <= 2; ++i)
-        visual(c + glm::vec3(11.0f, 45.0f, float(i) * 3.5f - 0.5f), c + glm::vec3(11.3f, 100.0f, float(i) * 3.5f + 0.5f), hexColor(0x8C8676), MAT_FLAT);
-}
 
 // ============================================================================
 // Queries

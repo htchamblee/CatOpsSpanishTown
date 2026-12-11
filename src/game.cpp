@@ -326,10 +326,10 @@ void Game::buildOverlay(MeshBuilder& ui) {
     std::vector<Line> lines;
     const Player& p = player_;
 
-    std::snprintf(buf, sizeof buf, "CATOPS: SPANISH TOWN  //  N 8TH ST DEMO   %.0f FPS", fps_);
+    std::snprintf(buf, sizeof buf, "CATOPS: SPANISH TOWN  //  BATON ROUGE   %.0f FPS", fps_);
     lines.push_back({buf, pink});
-    std::snprintf(buf, sizeof buf, "POS X %.2f  Y %.2f  Z %.2f   (%.0f M SOUTH OF SPANISH TOWN RD)", p.pos.x, p.pos.y, p.pos.z,
-                  std::max(0.0f, p.pos.z));
+    std::snprintf(buf, sizeof buf, "POS X %.2f  Y %.2f  Z %.2f   (%.0f M %s OF SPANISH TOWN RD, %.0f M %s OF N 8TH)", p.pos.x, p.pos.y,
+                  p.pos.z, std::fabs(p.pos.z), p.pos.z >= 0.0f ? "SOUTH" : "NORTH", std::fabs(p.pos.x), p.pos.x >= 0.0f ? "EAST" : "WEST");
     lines.push_back({buf, white});
     std::snprintf(buf, sizeof buf, "SCENE CHUNKS %d/%d  DRAWS %d  INSTANCES %d  TRIS %.0fK", cullStats_.chunksVisible,
                   cullStats_.chunksTotal, cullStats_.draws, int(cullStats_.instances), double(cullStats_.triangles) / 1000.0);

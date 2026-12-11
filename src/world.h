@@ -64,10 +64,6 @@ constexpr float kPoleX = -((kRoadHalf + 0.15f + kStripOuter) * 0.5f) - 0.2f;
 constexpr float kPoleZ[] = {12.0f, 45.0f, 77.0f, 107.0f, 137.0f, 177.0f, 212.0f};
 constexpr float kLampZ[] = {45.0f, 77.0f, 137.0f, 212.0f};
 constexpr float kLampArm = 1.7f, kLampHeight = 7.5f;      // head at (kPoleX + kLampArm, kCurbTop + kLampHeight)
-constexpr float kWestBound = kLaneX - kLaneHalf - 0.6f;   // just past Bungalow Ln
-constexpr float kEastBound = kNinthX + kRoadHalf + kWalkW + 0.3f; // far sidewalk of N 9th
-constexpr float kNorthBound = -kSTRHalf - 1.3f;           // far sidewalk of Spanish Town Rd
-constexpr float kSouthBound = kBlockLength + kNorthStHalf + 1.3f; // far sidewalk of North St
 } // namespace mapdim
 
 enum ColliderFlags : uint32_t {
@@ -145,6 +141,30 @@ struct Parcel {
     uint32_t flags;
     uint32_t roof = 0;     // roof colour (0 = pick from the palette)
 };
+
+// Records generated from OpenStreetMap by tools/osm_to_world.py (src/osm_spanishtown.inc):
+// every block of Spanish Town outside the hand-tuned N 8th block, in game coordinates.
+struct OsmStreet {
+    const char* name;
+    bool vertical;            // runs north-south (centreline x = c), else east-west (z = c)
+    float c, a0, a1;          // centreline and extent along the street
+    float half;               // half the curb-to-curb width
+    float strip0, walk0;      // grass strip and sidewalk on the west / north side
+    float strip1, walk1;      // ... on the east / south side
+};
+struct OsmBuilding {
+    float x0, z0, x1, z1;     // footprint (axis-aligned)
+    int facing;               // toward its street: 0 = +x, 1 = -x, 2 = +z, 3 = -z
+    int kind;                 // 0 house, 1 apartments, 2 garage/shed, 3 civic block
+    int levels;               // 0 = unknown
+    float prop;               // front property line (x for facing 0/1, z for 2/3)
+    int rear;                 // 1 = outbuilding behind another building on its frontage
+    int firstRect, rectCount; // irregular footprints: rectangles in kOsmRects
+    const char* label;        // street number and/or name
+};
+struct OsmRect { float x0, z0, x1, z1; };
+struct OsmArea { float x0, z0, x1, z1; int type; const char* name; };   // type 0 park/grass, 1 parking
+struct OsmTree { float x, z; };
 
 class World {
 public:
@@ -260,8 +280,15 @@ private:
     // Call f(index) once for every item whose cells overlap [mn, mx] (xz).
     template <class F> void forEachIn(const Grid& g, std::vector<uint32_t>& stamps, glm::vec2 mn, glm::vec2 mx, F f) const;
 
-    void buildGround();
+    void buildGround();       // streets, curbs, sidewalks and yards for the whole neighbourhood
     void buildParcels(Rng& rng);
+    // The rest of Spanish Town, from OpenStreetMap (neighborhood.cpp).
+    void buildNeighborhood();
+    void buildOsmHouse(const OsmBuilding& b, int index, Rng& rng);
+    void buildOutbuilding(const OsmBuilding& b, Rng& rng);
+    void buildCivicBlock(const OsmBuilding& b, Rng& rng);
+    void buildOsmStreetDressing(Rng& rng);
+    void buildOsmAreas(Rng& rng);
     Lot makeLot(const Parcel& p, float lotStart, float lotEnd) const;
     HouseInfo buildShotgun(const Lot& lot, const HouseSpec& h, Rng& rng, bool camelback);
     HouseInfo buildBungalow(const Lot& lot, const HouseSpec& h, Rng& rng);
