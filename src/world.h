@@ -5,13 +5,13 @@
 // (north end of the block) and z = kBlockLength is the centreline of North Street
 // (south end).
 //
-// LAYOUT SOURCE: traced from a Google Maps road map + satellite view and Street
-// View captures (2025) of N 8th St between Spanish Town Rd and North St, at a
-// measured ~0.2 m per map pixel (cross-checked against car lengths, lot widths
-// and I-110 lanes). Building footprints, setbacks and house types are taken
-// from those images and simplified; the slight (~2.5 deg) skew of the street
-// grid is straightened. Notable facts reproduced:
-//  * Spanish Town Rd -> North St is ~177 m with NO cross street on 8th.
+// LAYOUT SOURCE: building footprints traced from a Google Maps road map and
+// satellite view; house styles, colours, fences and street furniture from a
+// 35-frame Street View walk of the block (Feb 2025 imagery). The Street View
+// camera GPS positions calibrate the map scale at 0.2574 m per map pixel
+// (Google zoom 19 at 30.45 N) and place each house along the street. The slight
+// (~2.5 deg) skew of the street grid is straightened. Notable facts reproduced:
+//  * Spanish Town Rd -> North St is ~228 m with NO cross street on 8th.
 //  * N 8th is one-way northbound, ~7 m curb to curb, parking on the east side.
 //  * West lots back onto Bungalow Ln (a narrow lane with its own cottages);
 //    east lots back onto lots facing N 9th St; I-110 runs just east of 9th.
@@ -33,15 +33,18 @@
 namespace catops {
 
 namespace mapdim {
-constexpr float kBlockLength = 177.0f;                    // STR centreline -> North St centreline
+// Footprints in the parcel table are in "map metres" (map pixels x 0.2, as first
+// traced); kMapScale converts them to real metres using the Street View calibration.
+constexpr float kMapScale = 0.2574f / 0.2f;
+constexpr float kBlockLength = 228.0f;                    // STR centreline -> North St centreline
 constexpr float kCurbTop = 0.12f;                         // sidewalk/yard height above street
 constexpr float kRoadHalf = 3.5f;                         // N 8th / N 9th: 7 m curb to curb
 constexpr float kStripW = 1.6f;                           // grass strip ("neutral ground")
 constexpr float kWalkW = 1.3f;                            // sidewalk
 constexpr float kStripOuter = kRoadHalf + kStripW;        // 5.1
 constexpr float kPropLine = kStripOuter + kWalkW;         // 6.4: front property line
-constexpr float kNinthX = 61.0f;                          // N 9th St centreline
-constexpr float kLaneX = -39.0f;                          // Bungalow Ln centreline
+constexpr float kNinthX = 78.5f;                          // N 9th St centreline
+constexpr float kLaneX = -50.2f;                          // Bungalow Ln centreline
 constexpr float kLaneHalf = 2.5f;
 constexpr float kLaneProp = kLaneHalf + 0.5f;             // lane cottages' property line from lane centre
 constexpr float kSTRHalf = 4.0f;                          // Spanish Town Rd (one-way eastbound)
@@ -49,7 +52,15 @@ constexpr float kNorthStHalf = 5.0f;                      // North St
 constexpr float kCrossStrip = 1.2f;
 constexpr float kLotsStartZ = kSTRHalf + kCrossStrip + kWalkW;                 // 6.5
 constexpr float kLotsEndZ = kBlockLength - kNorthStHalf - kCrossStrip - kWalkW; // 169.5
-constexpr float kMidBlockX = 36.0f;                       // rear line between 8th- and 9th-facing lots
+constexpr float kMidBlockX = 46.3f;                       // rear line between 8th- and 9th-facing lots
+constexpr float kLucillaZ0 = 86.3f, kLucillaZ1 = 91.3f;   // Lucilla Ln, west off Bungalow Ln
+constexpr float kI110West = 100.0f, kI110East = 156.0f;   // I-110 edges (x)
+// Utility poles down the west grass strip; cobra-head street lights on some of them.
+// The lamp heads are point lights in shaders/world.frag (kLampZ) - keep both lists in sync.
+constexpr float kPoleX = -((kRoadHalf + 0.15f + kStripOuter) * 0.5f) - 0.2f;
+constexpr float kPoleZ[] = {12.0f, 45.0f, 77.0f, 107.0f, 137.0f, 177.0f, 212.0f};
+constexpr float kLampZ[] = {45.0f, 77.0f, 137.0f, 212.0f};
+constexpr float kLampArm = 1.7f, kLampHeight = 7.5f;      // head at (kPoleX + kLampArm, kCurbTop + kLampHeight)
 constexpr float kWestBound = kLaneX - kLaneHalf - 0.6f;   // just past Bungalow Ln
 constexpr float kEastBound = kNinthX + kRoadHalf + kWalkW + 0.3f; // far sidewalk of N 9th
 constexpr float kNorthBound = -kSTRHalf - 1.3f;           // far sidewalk of Spanish Town Rd
@@ -99,7 +110,7 @@ struct Rng {
 // Which street a parcel fronts (decides its local frame).
 enum class Street { EighthWest, EighthEast, NinthWest, LaneEast, SpanishTownRdSouth, NorthStNorth };
 
-enum class HouseKind { Shotgun, Camelback, Bungalow, TwoStory, Apartment, Cottage, Vacant };
+enum class HouseKind { Shotgun, Camelback, Bungalow, TwoStory, Apartment, Cottage, CornerStore, Vacant };
 
 enum ParcelFlags : uint32_t {
     PF_FLAMINGOS = 1u,     // lawn flamingo flock in the front yard
@@ -111,6 +122,13 @@ enum ParcelFlags : uint32_t {
     PF_HIP = 64u,          // hipped roof instead of gable
     PF_SKIRT = 128u,       // brick skirt instead of open piers
     PF_PIERS = 256u,       // open piers (crawlable)
+    PF_FRONTGABLE = 512u,  // bungalow with its gable facing the street
+    PF_DORMER = 1024u,     // bungalow with a front dormer
+    PF_AWNINGS = 2048u,    // striped window awnings
+    PF_RAISED = 4096u,     // living floor a storey up over a garage, tall front stairs (720)
+    PF_MARKER = 8192u,     // historic marker in the front yard
+    PF_WOODFENCE = 16384u, // low wooden front fence
+    PF_CHAINLINK = 32768u, // chain-link front fence (vacant lot)
 };
 
 struct Parcel {
@@ -120,8 +138,9 @@ struct Parcel {
     float depth;           // footprint depth including porch
     HouseKind kind;
     uint32_t wall;         // wall colour (0xRRGGBB)
-    const char* label;     // street number where legible on the map, else an id
+    const char* label;     // street number where known, else an id
     uint32_t flags;
+    uint32_t roof = 0;     // roof colour (0 = pick from the palette)
 };
 
 class World {
@@ -180,13 +199,14 @@ private:
         float depth;           // total depth incl. porch
         glm::vec4 wall;
         uint32_t flags;
+        uint32_t roof;         // 0 = palette
     };
     struct HouseInfo {
         float frontA = 2.0f;   // 'a' of the front-most part of the house (steps)
         float rearA = 20.0f;   // 'a' of the back wall
         float walkB = 6.0f;    // 'b' of the front walk / gate
     };
-    enum FenceStyle { FENCE_PICKET = 0, FENCE_IRON = 1, FENCE_PRIVACY = 2 };
+    enum FenceStyle { FENCE_PICKET = 0, FENCE_IRON = 1, FENCE_PRIVACY = 2, FENCE_CHAIN = 3 };
     struct Edge { float strip, walk; };
 
     // Geometry + collider helpers
@@ -210,6 +230,8 @@ private:
     HouseInfo buildTwoStory(const Lot& lot, const HouseSpec& h, Rng& rng);
     HouseInfo buildApartment(const Lot& lot, const HouseSpec& h, Rng& rng);
     HouseInfo buildCottage(const Lot& lot, const HouseSpec& h, Rng& rng);
+    HouseInfo buildCornerStore(const Lot& lot, const HouseSpec& h, Rng& rng);
+    void buildAwnings(const Lot& lot, float a, float y, float b0, float b1);
     void buildVacant(const Lot& lot, Rng& rng);
     void buildPorchProps(const Lot& lot, float porchA0, float floorY, float b, Rng& rng);
     void buildPorchRailing(const Lot& lot, float a, float b0, float b1, float floorY, const glm::vec4& trim);
@@ -239,7 +261,7 @@ private:
     std::vector<Dog> dogs_;  // NPC dogs
     std::vector<Zone> zones_;
     std::vector<Door> doors_;
-    glm::vec3 spawn_{5.75f, mapdim::kCurbTop, 21.0f};   // east sidewalk, near Spanish Town Rd
+    glm::vec3 spawn_{5.75f, mapdim::kCurbTop, 7.5f};    // east sidewalk at the flamingo house, by Spanish Town Rd
     float spawnYaw_ = 0.0f;                            // facing south (+z)
 };
 

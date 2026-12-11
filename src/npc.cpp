@@ -307,13 +307,13 @@ void World::addDogs(Rng& rng) {
         for (const Door& dr : doors_)
             if (dr.label == s.house) door = &dr;
         if (!door) continue;
-        // Door is 0.4 m in front of the facade; the porch is 2 m deep, steps 0.9 m beyond.
+        // Door is 0.4 m in front of the facade; porches are 2-2.4 m deep with ~1 m of steps beyond.
         const float toStreet = door->pos.x < 0.0f ? 1.0f : -1.0f;
-        glm::vec3 c = door->pos + glm::vec3(toStreet * 0.6f, 0, 0);
+        glm::vec3 c = door->pos + glm::vec3(toStreet * 0.8f, 0, 0);
         Dog d;
         d.patrolA = c + glm::vec3(0, 0, -1.2f);
         d.patrolB = c + glm::vec3(0, 0, 1.2f);
-        d.approach = glm::vec3(door->pos.x + toStreet * 3.1f, mapdim::kCurbTop, door->pos.z);
+        d.approach = glm::vec3(door->pos.x + toStreet * 3.6f, mapdim::kCurbTop, door->pos.z);
         d.pos = c;
         d.yaw = toStreet > 0.0f ? PI * 0.5f : -PI * 0.5f;
         d.coat = s.coat;

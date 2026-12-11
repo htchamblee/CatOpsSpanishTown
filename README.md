@@ -85,12 +85,12 @@ While climbing, **W/S** moves up and down the trunk, **A/D** circles it, and **S
 
 ## Things to try
 
-- Spawn is on the east sidewalk of N 8th, just south of Spanish Town Rd. Turn around for the corner: the red **"N. Eighth / Spanish Town"** street sign, the stop sign, ONE WAY, the grey-blue corner house and the brick apartments at 742.
-- The **live oak** in the grass strip right in front of you is climbable. Face the trunk and press Space.
-- **720 N 8th** (a few steps south) has the **pink flamingo flock**. There's another flock across the street.
+- Spawn is on the east sidewalk of N 8th, just south of Spanish Town Rd, in front of **747** and its flamingo flock. Turn around for the corner: the red **"N. Eighth / Spanish Town"** street sign, the stop sign and ONE WAY.
+- The **live oak** across the street (west grass strip) is climbable, like every live oak. Face the trunk and press Space.
+- **720** further south is raised a full storey; climb its long front staircase.
 - **Parked cars** line the east curb (8th is one-way northbound). Hold Ctrl and crawl underneath one; visibility drops to CONCEALED.
 - **Porches and houses are raised on piers.** You can hop up onto a porch (or take the steps), or crawl underneath one. Some houses have open piers you can sneak between.
-- The **overgrown gap** between 716 and the next house on the east side is full of tall grass. It also has the developer's sign for "The Shoppes at Spanish Town".
+- The **vacant lot at 624** (east side, near North St) is mowed at the front and overgrown at the back. It has a FOR SALE sign and the developer's sign for "The Shoppes at Spanish Town".
 - Explore the back: **Bungalow Ln** behind the west-side houses (with its own cottages), and the back yards between the 8th and 9th Street houses. Low fences and gaps let you through; tall privacy fences don't.
 - **Dirt/Soot/Ash:** soot makes you near-invisible against asphalt and shadows, ash matches the sidewalks, dirt matches fences and bark. Watch the CAMO % in the overlay.
 - **Hairpin:** walk up a porch to a front door and press E.
@@ -182,23 +182,37 @@ Search the code for `FUTURE(` to find the hooks for later systems:
 
 ## Map layout
 
-The block is traced from a Google Maps road map, the satellite view and Street View captures of N 8th St between Spanish Town Rd and North St. The images were measured at about 0.2 m per map pixel, cross-checked against car lengths, lot widths and I-110 lane widths. Every parcel is one row in the `kParcels` table at the top of `src/world.cpp`.
+Building footprints are traced from a Google Maps road map and satellite view. House styles, colours, fences, parked cars and street furniture come from a 35-frame Street View walk of the block (February 2025 imagery). Every parcel is one row in the `kParcels` table at the top of `src/world.cpp`.
 
-Coordinates are +x east, +z south, in metres. N 8th's centreline is x = 0, Spanish Town Rd is z = 0 and North St is z = 177.
+The Street View camera GPS positions set the scale: 0.2574 m per map pixel (Google zoom 19 at this latitude). They also let each 8th Street house be matched to its footprint from the camera's position and heading. Footprints in the table are stored in the original "map metres" and multiplied by `kMapScale` at build time.
+
+Coordinates are +x east, +z south, in metres. N 8th's centreline is x = 0, Spanish Town Rd is z = 0 and North St is z = 228.
 
 | Feature | As modelled |
 |---|---|
-| Block length (Spanish Town Rd → North St) | about 177 m, with no cross street on 8th |
-| N 8th | 7 m curb to curb, one-way northbound, parking on the east side only, 1.6 m grass strip and 1.3 m sidewalk each side, utility poles and overhead lines on the west side |
-| West side | about 17 houses on 30–36 ft lots, backing onto **Bungalow Ln** (x ≈ −39), which has its own rear cottages (712A, 664, 634…). Lucilla Ln branches west off the lane. |
-| East side | 8th-facing houses back onto 9th-facing houses along a mid-block fence line at x ≈ 36. **N 9th St** (x ≈ 61) is one-way southbound. |
+| Block length (Spanish Town Rd → North St) | about 228 m, with no cross street on 8th |
+| N 8th | 7 m curb to curb, one-way northbound, parking on the east side only, 1.6 m grass strip and 1.3 m sidewalk each side. Wooden utility poles and overhead lines run down the west side, with cobra-head street lights on four of them and a mid-block ONE WAY sign. |
+| West side | about 17 houses backing onto **Bungalow Ln** (x ≈ −50), which has its own rear cottages (712A, 664, 634…). Lucilla Ln branches west off the lane. |
+| East side | 8th-facing houses back onto 9th-facing houses along a mid-block fence line at x ≈ 46. **N 9th St** (x ≈ 78.5) is one-way southbound. |
 | East of 9th | a wooded strip, then **I-110** with Spanish Town Rd and North St bridging over it |
-| Landmarks | grey-blue corner house and 2-storey brick apartments (742) at the NE corner; raised Craftsman bungalows (720, 716 with its terracotta roof); the red two-storey (663); the house under the big oaks (624); guest cottages and an art studio along North St |
 | Playable area | Bungalow Ln to the far sidewalk of N 9th, and Spanish Town Rd to North St |
 
-Street numbers are used as labels where they were legible on the satellite view. Other parcels have ids: W-xx is west of 8th, E-xx east of 8th, N9-xx faces 9th, BL-x faces Bungalow Ln.
+Landmarks you can find, north to south:
 
-House types (shotgun, camelback, bungalow, two-storey, cottage) and colours are approximations from the imagery. The street grid's slight skew (about 2.5°) is straightened.
+| Where | What |
+|---|---|
+| East side, at Spanish Town Rd | **747**, a grey-blue Craftsman with a white porch rail and a flock of about 15 pink flamingos; then the brick apartments at **742** |
+| East side | **720**, raised a storey over a garage with a tall front staircase; **716**, a dormered Craftsman with a terracotta roof |
+| West side | the cream raised corner house; a light-blue two-storey; **721**, green with iron railings, under the biggest live oak |
+| Mid-block | the red two-storey with galleries (W-07); the grey-green front-gabled house with red trim (W-08); the yellow house behind its wooden fence |
+| East side, mid-block | a second brick apartment block with a concrete front lot; **660**, with a metal roof and a historic marker |
+| Further south | pink two-storey (645); striped awnings; picket fences at 623 and 642; Italian cypresses at 630 |
+| East side, near North St | **624**, a vacant lot behind chain-link with a FOR SALE sign, a cottage at the back, and the developer's mall sign |
+| Corners at North St | **801**, cream clapboard on a brick base with red trim and iron-grille doors (NE); a cream two-storey behind an iron fence (NW) |
+
+Labels are street numbers where known. Other parcels have ids: W-xx is west of 8th, E-xx east of 8th, N9-xx faces 9th, BL-x faces Bungalow Ln.
+
+House types are simplified to shotgun, camelback, bungalow, two-storey, apartment, cottage and corner store. The N 9th, Bungalow Ln and cross-street houses weren't covered by the Street View walk, so their styles are still guesses. The street grid's slight skew (about 2.5°) is straightened.
 
 The Capitol tower on the western skyline is placed at an approximate bearing and distance.
 

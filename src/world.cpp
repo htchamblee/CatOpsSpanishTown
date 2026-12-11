@@ -53,33 +53,34 @@ bool circleRect(const glm::vec2& c, float r, const glm::vec2& mn, const glm::vec
 }
 
 // ============================================================================
-// PARCELS - traced from the map (~0.2 m/px), north to south.
+// PARCELS, north to south.
 //   s0/s1  : extent along the street (z for 8th / 9th / Bungalow Ln, x for cross streets)
 //   near   : distance from that street's centreline to the front of the house/porch
 //   depth  : footprint depth including the porch
-// Labels are street numbers where they were legible on the satellite view,
-// otherwise ids (W-xx west of 8th, E-xx east, N9-xx facing 9th, BL-x Bungalow Ln).
-// Colours approximate the satellite / Street View imagery or are Spanish Town pastels.
+// Footprints are in map metres (scaled by kMapScale at build time). Kinds, colours,
+// fences and details come from the Street View walk; each 8th St house was matched to
+// its footprint using the camera's GPS position and heading. Labels are street numbers
+// where known, otherwise ids (W-xx west of 8th, E-xx east, N9-xx facing 9th, BL-x Bungalow Ln).
 // ============================================================================
 const Parcel kParcels[] = {
     // ---- West side of N 8th (odd numbers), backing onto Bungalow Ln ----
-    {Street::EighthWest, 7.0f, 15.4f, 8.0f, 13.4f, HouseKind::Bungalow, 0xEDE6D3, "W-01", PF_HIP | PF_PIERS},   // cream raised corner house
-    {Street::EighthWest, 16.6f, 26.4f, 9.8f, 11.4f, HouseKind::Bungalow, 0x9CC7A4, "W-02", 0},                // sage green, gabled porch
-    {Street::EighthWest, 30.8f, 39.0f, 7.6f, 11.0f, HouseKind::Shotgun, 0xA98CD1, "721", PF_PICKET},
-    {Street::EighthWest, 40.4f, 48.6f, 7.8f, 15.4f, HouseKind::Shotgun, 0xEE8CAE, "W-04", PF_FLAMINGOS},
-    {Street::EighthWest, 49.4f, 55.4f, 9.8f, 18.0f, HouseKind::Shotgun, 0xF6DF77, "W-05", PF_PIERS},
-    {Street::EighthWest, 56.4f, 63.4f, 8.6f, 18.2f, HouseKind::Camelback, 0x8EC1E6, "701", 0},
-    {Street::EighthWest, 64.0f, 72.6f, 8.0f, 11.8f, HouseKind::Bungalow, 0x9FC0DA, "W-07", PF_HIP},            // light blue bungalow
-    {Street::EighthWest, 74.2f, 80.2f, 8.0f, 17.6f, HouseKind::Shotgun, 0xEDEBE1, "W-08", 0},
-    {Street::EighthWest, 80.8f, 86.4f, 8.0f, 16.4f, HouseKind::Shotgun, 0xF0826A, "W-09", PF_IRON},
-    {Street::EighthWest, 87.0f, 94.2f, 8.0f, 14.0f, HouseKind::TwoStory, 0xA8372E, "663", PF_HIP},            // the red two-storey
-    {Street::EighthWest, 100.2f, 106.4f, 8.0f, 14.6f, HouseKind::Shotgun, 0x4FADB3, "655", PF_PIERS},
-    {Street::EighthWest, 107.0f, 111.8f, 8.6f, 12.4f, HouseKind::Shotgun, 0xF2A04E, "W-12", 0},
-    {Street::EighthWest, 112.6f, 121.0f, 8.0f, 13.8f, HouseKind::Bungalow, 0x8B98AE, "645", PF_PICKET},
-    {Street::EighthWest, 123.4f, 132.0f, 8.0f, 13.0f, HouseKind::Shotgun, 0xB5D65A, "633", 0},
-    {Street::EighthWest, 133.0f, 137.6f, 8.6f, 11.6f, HouseKind::Shotgun, 0x9B5DA8, "W-15", PF_PIERS},
-    {Street::EighthWest, 139.0f, 145.6f, 8.0f, 20.0f, HouseKind::Camelback, 0xEE8CAE, "623", 0},
-    {Street::EighthWest, 146.0f, 152.6f, 8.0f, 12.8f, HouseKind::Shotgun, 0x9AD9B4, "621", PF_PICKET},
+    {Street::EighthWest, 7.0f, 15.4f, 8.0f, 13.4f, HouseKind::Bungalow, 0xEDE6D3, "W-01", PF_HIP | PF_PIERS},          // cream, raised, at the STR corner
+    {Street::EighthWest, 16.6f, 26.4f, 9.8f, 11.4f, HouseKind::TwoStory, 0xAFCBE0, "W-02", PF_HIP},                    // light-blue two-storey with porch
+    {Street::EighthWest, 30.8f, 39.0f, 7.6f, 11.0f, HouseKind::Shotgun, 0x8FB98A, "721", PF_IRON},                     // green, iron-railed porch, under the big oak
+    {Street::EighthWest, 40.4f, 48.6f, 7.8f, 15.4f, HouseKind::Bungalow, 0xAFCFE3, "W-04", PF_FRONTGABLE},             // small light-blue bungalow
+    {Street::EighthWest, 49.4f, 55.4f, 9.8f, 18.0f, HouseKind::Bungalow, 0x6B6250, "W-05", PF_FRONTGABLE},             // dark Craftsman, brick pillars (dog)
+    {Street::EighthWest, 56.4f, 63.4f, 8.6f, 18.2f, HouseKind::Bungalow, 0xF2F0E8, "701", 0},                          // white bungalow by the ONE WAY sign
+    {Street::EighthWest, 64.0f, 72.6f, 8.0f, 11.8f, HouseKind::TwoStory, 0xA8372E, "W-07", 0},                         // the red two-storey with balconies
+    {Street::EighthWest, 74.2f, 80.2f, 8.0f, 17.6f, HouseKind::Bungalow, 0x7E8C7A, "W-08", PF_FRONTGABLE},             // grey-green, red trim, oval gable window (dog)
+    {Street::EighthWest, 80.8f, 86.4f, 8.0f, 16.4f, HouseKind::Shotgun, 0xF2D570, "W-09", PF_WOODFENCE},               // yellow, wooden fence
+    {Street::EighthWest, 87.0f, 94.2f, 8.0f, 14.0f, HouseKind::Bungalow, 0xDCE9EF, "W-10", PF_HIP | PF_AWNINGS},       // pale blue, white awnings
+    {Street::EighthWest, 100.2f, 106.4f, 8.0f, 14.6f, HouseKind::Shotgun, 0xD9D0BC, "W-11", PF_PIERS},                 // beige shotgun
+    {Street::EighthWest, 107.0f, 111.8f, 8.6f, 12.4f, HouseKind::Shotgun, 0x8E9499, "W-12", PF_AWNINGS},               // grey, striped awnings
+    {Street::EighthWest, 112.6f, 121.0f, 8.0f, 13.8f, HouseKind::TwoStory, 0xE9A9A0, "645", 0},                        // pink two-storey
+    {Street::EighthWest, 123.4f, 132.0f, 8.0f, 13.0f, HouseKind::Bungalow, 0xF4F2EA, "633", PF_FRONTGABLE},            // white Craftsman, tapered columns
+    {Street::EighthWest, 133.0f, 137.6f, 8.6f, 11.6f, HouseKind::Shotgun, 0xEDE3C8, "W-15", PF_PICKET},                // cream, picket fence
+    {Street::EighthWest, 139.0f, 145.6f, 8.0f, 20.0f, HouseKind::Shotgun, 0x9CC3D5, "623", PF_PICKET},                 // light blue, gable vent, picket fence
+    {Street::EighthWest, 146.0f, 152.6f, 8.0f, 12.8f, HouseKind::Bungalow, 0x3F5F8F, "621", 0},                        // deep-blue Craftsman, white trim
 
     // ---- Rear cottages facing Bungalow Ln ----
     {Street::LaneEast, 7.6f, 16.0f, 3.6f, 7.0f, HouseKind::Cottage, 0xD9D2C4, "BL-1", 0},
@@ -89,19 +90,19 @@ const Parcel kParcels[] = {
     {Street::LaneEast, 111.0f, 124.6f, 3.8f, 8.0f, HouseKind::Cottage, 0xC7A7C9, "634", 0},
 
     // ---- East side of N 8th (even numbers), backing onto the N 9th lots ----
-    {Street::EighthEast, 6.8f, 12.6f, 7.6f, 14.0f, HouseKind::Shotgun, 0x4F5B6B, "E-01", PF_PICKET},          // grey-blue corner house
-    {Street::EighthEast, 13.6f, 26.6f, 9.0f, 12.0f, HouseKind::Apartment, 0x9A4A3A, "742", 0},               // 2-storey brick apartments
-    {Street::EighthEast, 33.0f, 38.4f, 9.6f, 17.0f, HouseKind::Bungalow, 0xD8CDB0, "720", PF_FLAMINGOS | PF_SKIRT},
-    {Street::EighthEast, 39.0f, 45.6f, 10.4f, 16.0f, HouseKind::Bungalow, 0xC9B48A, "716", PF_SKIRT},
-    {Street::EighthEast, 46.2f, 52.8f, 7.0f, 0.0f, HouseKind::Vacant, 0, "E-VAC", PF_MALL_SIGN},             // overgrown gap
-    {Street::EighthEast, 53.4f, 60.0f, 12.6f, 8.0f, HouseKind::Cottage, 0xEDEBE1, "E-05", 0},
-    {Street::EighthEast, 63.4f, 73.0f, 12.8f, 16.6f, HouseKind::Bungalow, 0xE8E6DE, "E-06", 0},
-    {Street::EighthEast, 73.8f, 83.4f, 10.0f, 14.0f, HouseKind::Bungalow, 0x8EC1E6, "660", PF_IRON},
-    {Street::EighthEast, 85.4f, 95.4f, 10.2f, 15.0f, HouseKind::Bungalow, 0xF6DF77, "658", 0},
-    {Street::EighthEast, 97.4f, 106.4f, 9.8f, 20.0f, HouseKind::Camelback, 0xA98CD1, "E-09", 0},
-    {Street::EighthEast, 108.6f, 120.0f, 11.6f, 20.0f, HouseKind::Bungalow, 0x6E9B6A, "642", PF_HIP},
-    {Street::EighthEast, 121.0f, 127.8f, 22.8f, 9.0f, HouseKind::Cottage, 0xEE8CAE, "630", 0},                // set far back
-    {Street::EighthEast, 133.0f, 145.0f, 14.0f, 12.0f, HouseKind::Bungalow, 0xEDEBE1, "624", PF_OAKS},        // under big oaks
+    {Street::EighthEast, 6.8f, 12.6f, 7.6f, 14.0f, HouseKind::Bungalow, 0x4F5B6B, "747", PF_FRONTGABLE | PF_FLAMINGOS},  // grey-blue corner Craftsman + flamingo flock
+    {Street::EighthEast, 13.6f, 26.6f, 9.0f, 12.0f, HouseKind::Apartment, 0x9A4A3A, "742", 0},                          // brick apartments, arched entry
+    {Street::EighthEast, 33.0f, 38.4f, 9.6f, 17.0f, HouseKind::Bungalow, 0xC9B48A, "720", PF_RAISED | PF_AWNINGS | PF_DORMER},  // raised over a garage
+    {Street::EighthEast, 39.0f, 45.6f, 10.4f, 16.0f, HouseKind::Bungalow, 0xB7AE86, "716", PF_SKIRT | PF_DORMER, 0x9A4A32},     // dormered Craftsman, terracotta roof
+    {Street::EighthEast, 46.2f, 52.8f, 10.0f, 13.0f, HouseKind::Bungalow, 0xBFE0D2, "E-04", PF_HIP},                    // mint bungalow
+    {Street::EighthEast, 53.4f, 60.0f, 12.6f, 8.0f, HouseKind::Bungalow, 0xC6DDE0, "E-05", PF_FRONTGABLE},              // pale green, front gable
+    {Street::EighthEast, 63.4f, 73.0f, 12.8f, 16.6f, HouseKind::Apartment, 0x8E5A44, "E-06", 0},                        // second brick apartment block
+    {Street::EighthEast, 73.8f, 83.4f, 10.0f, 14.0f, HouseKind::Bungalow, 0x4D5866, "660", PF_FRONTGABLE | PF_MARKER, 0xB8BCC0},  // metal roof, historic marker
+    {Street::EighthEast, 85.4f, 95.4f, 10.2f, 15.0f, HouseKind::Bungalow, 0xF4F2EA, "658", 0},                          // white Craftsman
+    {Street::EighthEast, 97.4f, 106.4f, 9.8f, 20.0f, HouseKind::Shotgun, 0x7D8FA3, "E-09", 0},                          // blue-grey shotgun
+    {Street::EighthEast, 108.6f, 120.0f, 11.6f, 20.0f, HouseKind::Bungalow, 0x7A4A3A, "642", PF_PICKET},                // red-brown Craftsman, chimney
+    {Street::EighthEast, 121.0f, 127.8f, 10.5f, 9.0f, HouseKind::Bungalow, 0x8A7F72, "630", PF_PICKET},                 // brown-grey, picket fence
+    {Street::EighthEast, 133.0f, 145.0f, 7.0f, 0.0f, HouseKind::Vacant, 0, "624", PF_MALL_SIGN | PF_CHAINLINK},         // vacant lot, FOR SALE
 
     // ---- West side of N 9th (faces east) ----
     {Street::NinthWest, 24.0f, 31.4f, 7.8f, 13.0f, HouseKind::Shotgun, 0x7F95A8, "N9-1", 0},
@@ -124,8 +125,8 @@ const Parcel kParcels[] = {
     // ---- North side of North St (faces south) ----
     {Street::NorthStNorth, -36.2f, -30.8f, 8.0f, 19.0f, HouseKind::Shotgun, 0xF3EFE4, "NS-1", 0},
     {Street::NorthStNorth, -27.6f, -20.6f, 8.0f, 18.6f, HouseKind::Shotgun, 0xE6CFE0, "NS-2", 0},
-    {Street::NorthStNorth, -17.2f, -7.4f, 8.0f, 9.0f, HouseKind::Cottage, 0xF3EFE4, "NS-3", 0},     // guest cottages at the corner
-    {Street::NorthStNorth, 7.5f, 15.0f, 8.0f, 19.0f, HouseKind::TwoStory, 0xF2F0E8, "801", PF_HIP},
+    {Street::NorthStNorth, -17.2f, -7.4f, 8.0f, 12.0f, HouseKind::TwoStory, 0xEDE6D3, "600", PF_IRON},   // cream two-storey, iron fence (NW corner)
+    {Street::NorthStNorth, 7.5f, 15.0f, 8.0f, 19.0f, HouseKind::CornerStore, 0xE9DFC6, "801", 0, 0x5A4A42},  // clapboard on brick, red trim
     {Street::NorthStNorth, 16.4f, 25.0f, 9.0f, 14.0f, HouseKind::Cottage, 0xD9C08A, "STUDIO", PF_STUDIO},
     {Street::NorthStNorth, 28.8f, 34.6f, 9.0f, 19.0f, HouseKind::Shotgun, 0xF4F2EA, "821", 0},
     {Street::NorthStNorth, 38.2f, 48.8f, 11.0f, 12.0f, HouseKind::Bungalow, 0x8B98AE, "831", 0},
@@ -250,10 +251,10 @@ void World::build() {
 // Ground: one asphalt plane at y = 0 (all streets), raised blocks on top.
 // ============================================================================
 void World::buildGround() {
-    mesh_.groundRect(-200.0f, -110.0f, 220.0f, L + 110.0f, 0.0f, kAsphalt, MAT_ASPHALT);
+    mesh_.groundRect(-200.0f, -110.0f, 260.0f, L + 110.0f, 0.0f, kAsphalt, MAT_ASPHALT);
 
     glm::vec4 yellow = hexColor(0xD8B33A), white = hexColor(0xE8E8E2);
-    for (float off : {-0.13f, 0.03f}) mesh_.groundRect(-200.0f, L + off, 79.0f, L + off + 0.1f, 0.006f, yellow, MAT_FLAT);
+    for (float off : {-0.13f, 0.03f}) mesh_.groundRect(-200.0f, L + off, kI110West, L + off + 0.1f, 0.006f, yellow, MAT_FLAT);
     for (float cx : {0.0f, kNinthX})   // crosswalks on 8th and 9th at both ends
         for (float x = -kRoadHalf + 0.5f; x < kRoadHalf - 0.4f; x += 0.8f) {
             mesh_.groundRect(cx + x, kSTRHalf + 0.5f, cx + x + 0.4f, kSTRHalf + 2.3f, 0.006f, white, MAT_FLAT);
@@ -265,12 +266,12 @@ void World::buildGround() {
     // The two playable blocks.
     blockGround(laneE, -kRoadHalf, kSTRHalf, L - kNorthStHalf, none, side, cross, cross);                   // 8th <-> Bungalow Ln
     blockGround(kRoadHalf, kNinthX - kRoadHalf, kSTRHalf, L - kNorthStHalf, side, side, cross, cross);       // 8th <-> 9th
-    // West of Bungalow Ln (Lucilla Ln runs west at z ~67-72).
-    blockGround(-200.0f, laneW, kSTRHalf, 66.5f, none, none, cross, walkOnly);
-    blockGround(-200.0f, laneW, 71.5f, L - kNorthStHalf, none, none, walkOnly, cross);
+    // West of Bungalow Ln (Lucilla Ln runs west between kLucillaZ0 and kLucillaZ1).
+    blockGround(-200.0f, laneW, kSTRHalf, kLucillaZ0, none, none, cross, walkOnly);
+    blockGround(-200.0f, laneW, kLucillaZ1, L - kNorthStHalf, none, none, walkOnly, cross);
     // East of 9th: a wooded strip before I-110.
     for (auto zz : {glm::vec2(-110.0f, -kSTRHalf), glm::vec2(kSTRHalf, L - kNorthStHalf), glm::vec2(L + kNorthStHalf, L + 110.0f)})
-        blockGround(kNinthX + kRoadHalf, 79.0f, zz.x, zz.y, walkOnly, none, none, none);
+        blockGround(kNinthX + kRoadHalf, kI110West, zz.x, zz.y, walkOnly, none, none, none);
     // Blocks across the cross streets.
     for (float zs : {-1.0f, 1.0f}) {
         float za = zs < 0 ? -110.0f : L + kNorthStHalf, zb = zs < 0 ? -kSTRHalf : L + 110.0f;
@@ -279,7 +280,7 @@ void World::buildGround() {
         blockGround(kRoadHalf, kNinthX - kRoadHalf, za, zb, side, side, n, s);
     }
     // Far side of I-110.
-    blockGround(124.0f, 220.0f, -110.0f, L + 110.0f, walkOnly, none, none, none);
+    blockGround(kI110East, 260.0f, -110.0f, L + 110.0f, walkOnly, none, none, none);
 }
 
 // ============================================================================
@@ -321,10 +322,19 @@ World::Lot World::makeLot(const Parcel& p, float lotStart, float lotEnd) const {
 void World::buildParcels(Rng& rng) {
     const size_t n = sizeof(kParcels) / sizeof(kParcels[0]);
     for (size_t i = 0; i < n; ++i) {
-        const Parcel& p = kParcels[i];
+        // Table footprints are map metres; convert to real metres.
+        auto scaled = [](const Parcel& q) {
+            Parcel r = q;
+            r.s0 *= kMapScale; r.s1 *= kMapScale; r.near *= kMapScale; r.depth *= kMapScale;
+            return r;
+        };
+        const Parcel p = scaled(kParcels[i]);
         // Lot lines halfway to the neighbours on the same street frontage.
-        const Parcel* prev = (i > 0 && kParcels[i - 1].street == p.street) ? &kParcels[i - 1] : nullptr;
-        const Parcel* next = (i + 1 < n && kParcels[i + 1].street == p.street) ? &kParcels[i + 1] : nullptr;
+        const bool hasPrev = i > 0 && kParcels[i - 1].street == p.street;
+        const bool hasNext = i + 1 < n && kParcels[i + 1].street == p.street;
+        const Parcel prevP = hasPrev ? scaled(kParcels[i - 1]) : p, nextP = hasNext ? scaled(kParcels[i + 1]) : p;
+        const Parcel* prev = hasPrev ? &prevP : nullptr;
+        const Parcel* next = hasNext ? &nextP : nullptr;
         float lotStart = prev ? (prev->s1 + p.s0) * 0.5f : p.s0 - 1.5f;
         float lotEnd = next ? (p.s1 + next->s0) * 0.5f : p.s1 + 1.5f;
         if (alongZ(p.street)) {
@@ -339,6 +349,7 @@ void World::buildParcels(Rng& rng) {
         h.depth = p.depth;
         h.wall = hexColor(p.wall);
         h.flags = p.flags;
+        h.roof = p.roof;
 
         HouseInfo info;
         switch (p.kind) {
@@ -348,15 +359,17 @@ void World::buildParcels(Rng& rng) {
         case HouseKind::TwoStory: info = buildTwoStory(lot, h, rng); break;
         case HouseKind::Apartment: info = buildApartment(lot, h, rng); break;
         case HouseKind::Cottage: info = buildCottage(lot, h, rng); break;
+        case HouseKind::CornerStore: info = buildCornerStore(lot, h, rng); break;
         case HouseKind::Vacant: buildVacant(lot, rng); info = {1.0f, 2.0f, lot.width * 0.5f}; break;
         }
         const bool eighth = p.street == Street::EighthWest || p.street == Street::EighthEast;
 
         // Front fence with a gate at the walk.
-        if (p.flags & (PF_PICKET | PF_IRON)) {
-            int style = (p.flags & PF_PICKET) ? FENCE_PICKET : FENCE_IRON;
-            glm::vec4 col = style == FENCE_PICKET ? kTrim : hexColor(0x1C1C1E);
-            float hgt = style == FENCE_PICKET ? 0.9f : 1.0f;
+        if (p.flags & (PF_PICKET | PF_IRON | PF_WOODFENCE | PF_CHAINLINK)) {
+            int style = (p.flags & (PF_PICKET | PF_WOODFENCE)) ? FENCE_PICKET : ((p.flags & PF_CHAINLINK) ? FENCE_CHAIN : FENCE_IRON);
+            glm::vec4 col = (p.flags & PF_PICKET) ? kTrim : (p.flags & PF_WOODFENCE) ? hexColor(0xA88A64)
+                            : (p.flags & PF_CHAINLINK) ? hexColor(0x9AA0A6) : hexColor(0x1C1C1E);
+            float hgt = (p.flags & PF_PICKET) ? 0.9f : (p.flags & PF_CHAINLINK) ? 1.2f : 1.0f;
             float g0 = info.walkB - 0.6f, g1 = info.walkB + 0.6f;
             if (g0 > 0.4f) buildFence(lot.p(0.2f, kCurbTop, 0.2f), lot.p(0.2f, kCurbTop, g0), hgt, style, col);
             if (g1 < lot.width - 0.4f) buildFence(lot.p(0.2f, kCurbTop, g1), lot.p(0.2f, kCurbTop, lot.width - 0.2f), hgt, style, col);
@@ -371,8 +384,9 @@ void World::buildParcels(Rng& rng) {
                            hgt > 1.2f ? FENCE_PRIVACY : FENCE_PICKET, hgt > 1.2f ? jitter(kFenceWood, rng, 0.1f) : kTrim);
         }
         // Mid-block rear fence between the 8th and 9th lots (with the odd gap a cat can use).
-        if (p.street == Street::EighthEast && lot.origin.y + lot.width > 20.0f && lot.origin.y < 148.0f) {
-            float b0 = std::max(0.0f, 20.0f - lot.origin.y), b1 = std::min(lot.width, 148.0f - lot.origin.y);
+        // (Between the Spanish Town Rd and North St corner lots: z ~25..190.)
+        if (p.street == Street::EighthEast && lot.origin.y + lot.width > 25.0f && lot.origin.y < 190.0f) {
+            float b0 = std::max(0.0f, 25.0f - lot.origin.y), b1 = std::min(lot.width, 190.0f - lot.origin.y);
             bool privacy = rng.chance(0.65f);
             float gap0 = rng.chance(0.35f) ? rng.range(b0 + 0.5f, std::max(b0 + 0.6f, b1 - 1.6f)) : b1;
             glm::vec4 col = privacy ? jitter(kFenceWood, rng, 0.1f) : kTrim;
@@ -401,22 +415,30 @@ void World::buildParcels(Rng& rng) {
             glm::vec3 a = lot.p(info.rearA + 0.5f, 0, 0.3f), b = lot.p(lot.depth - 0.3f, 0, lot.width * 0.6f);
             buildTallGrass(a.x, a.z, b.x, b.z, kCurbTop, 18.0f, rng);
         }
-        if (p.flags & PF_FLAMINGOS) {   // Spanish Town's unofficial mascot, in force
-            float a = std::max(0.7f, std::min(1.4f, info.frontA - 0.6f));
-            float bs = info.walkB > lot.width * 0.5f ? 0.9f : lot.width - 3.4f;
-            buildFlamingo(lot.p(a, kCurbTop, bs), 0.4f, 1.0f);
-            buildFlamingo(lot.p(a + 0.5f, kCurbTop, bs + 1.1f), -1.2f, 1.05f);
-            buildFlamingo(lot.p(a - 0.2f, kCurbTop, bs + 2.2f), 2.6f, 0.95f);
+        if (p.flags & PF_FLAMINGOS) {   // 747's front yard: a whole flock (about 15 in Street View)
+            const float yard = std::max(1.0f, info.frontA - 0.3f);
+            for (int k = 0; k < 15; ++k) {
+                float a = 0.5f + rng.range(0.0f, yard - 0.5f);
+                float b = rng.range(0.4f, lot.width - 0.4f);
+                if (std::fabs(b - info.walkB) < 0.7f) b += b < info.walkB ? -0.8f : 0.8f;   // keep the walk clear
+                buildFlamingo(lot.p(a, kCurbTop, b), rng.range(0.0f, 6.28f), rng.range(0.9f, 1.05f));
+            }
         }
+        if (p.flags & PF_MARKER)   // historic marker by the sidewalk
+            buildSign(lot.p(0.7f, kCurbTop + 1.35f, lot.width * 0.3f), lot.towardStreet(), 0.8f, 0.55f,
+                      {"HISTORIC", "SPANISH TOWN", "EST. 1805"}, hexColor(0x1F3B2C), hexColor(0xE8D9A0));
         if (p.flags & PF_STUDIO)
             buildSign(lot.p(0.6f, kCurbTop + 0.9f, lot.width * 0.5f), lot.towardStreet(), 1.5f, 0.55f,
                       {"ART STUDIO", "OPEN SATURDAYS"}, hexColor(0x1E2A3A), hexColor(0xF2D27A));
     }
 
-    // 742's rear parking lot.
-    visual({21.0f, kCurbTop, 19.0f}, {34.0f, kCurbTop + 0.015f, 27.5f}, kAsphalt, MAT_ASPHALT);
-    buildCar({24.0f, kCurbTop + 0.015f, 23.2f}, true, hexColor(0xE8E8E8), 1);
-    buildCar({28.6f, kCurbTop + 0.015f, 23.2f}, false, hexColor(0x3A3D44), 0);
+    // Parking beside / behind the two apartment blocks (Street View #20, #23, #24).
+    visual({28.0f, kCurbTop, 24.0f}, {44.0f, kCurbTop + 0.015f, 36.0f}, kAsphalt, MAT_ASPHALT);
+    buildCar({31.5f, kCurbTop + 0.015f, 30.0f}, true, hexColor(0xE8E8E8), 1);
+    buildCar({36.5f, kCurbTop + 0.015f, 30.0f}, false, hexColor(0x3A3D44), 0);
+    visual({kPropLine, kCurbTop, 82.5f}, {15.8f, kCurbTop + 0.015f, 93.5f}, kConcrete, MAT_CONCRETE);   // E-06's front lot
+    buildCar({9.5f, kCurbTop + 0.015f, 86.0f}, true, hexColor(0x2E2E30), 0);
+    buildCar({13.0f, kCurbTop + 0.015f, 89.5f}, false, hexColor(0x8FA3A0), 2);
 }
 
 // ============================================================================
@@ -429,7 +451,7 @@ World::HouseInfo World::buildShotgun(const Lot& lot, const HouseSpec& h, Rng& rn
     const float FH = kCurbTop + rng.range(0.5f, 0.62f), WH = 3.4f;
     const float b0 = h.b0, b1 = h.b1, W = b1 - b0, bc = (b0 + b1) * 0.5f;
     glm::vec4 wall = h.wall, roof = pick(rng, kRoofPalette), shutter = pick(rng, kShutterPalette);
-    if (lot.label == "E-01") { roof = hexColor(0x3E4348); shutter = kTrim; }
+    if (h.roof) roof = hexColor(h.roof);
 
     bool skirt = (h.flags & PF_SKIRT) || (!(h.flags & PF_PIERS) && rng.chance(0.4f));
     if (skirt) {
@@ -464,6 +486,7 @@ World::HouseInfo World::buildShotgun(const Lot& lot, const HouseSpec& h, Rng& rn
     lotVisual(lot, SB - 0.04f, SB, FH + 2.38f, FH + 2.75f, db - 0.45f, db + 0.45f, kGlass, MAT_GLASS);
     lotVisual(lot, SB - 0.025f, SB, FH + 0.5f, FH + 2.7f, wb - 0.46f, wb + 0.46f, kTrim, MAT_FLAT);
     lotVisual(lot, SB - 0.04f, SB, FH + 0.6f, FH + 2.6f, wb - 0.38f, wb + 0.38f, kGlass, MAT_GLASS);
+    if (h.flags & PF_AWNINGS) buildAwnings(lot, SB - 2.0f, FH + 2.55f, b0, b1);   // across the porch front
     if (W > 4.6f) {
         lotVisual(lot, SB - 0.05f, SB, FH + 0.55f, FH + 2.65f, wb - 0.82f, wb - 0.5f, shutter, MAT_WOOD);
         lotVisual(lot, SB - 0.05f, SB, FH + 0.55f, FH + 2.65f, wb + 0.5f, wb + 0.82f, shutter, MAT_WOOD);
@@ -503,12 +526,17 @@ World::HouseInfo World::buildShotgun(const Lot& lot, const HouseSpec& h, Rng& rn
 World::HouseInfo World::buildBungalow(const Lot& lot, const HouseSpec& h, Rng& rng) {
     const float PD = 2.4f;
     const float SB = h.front + PD, D = std::max(6.0f, h.depth - PD);
-    const float FH = kCurbTop + 0.6f, WH = 3.0f;
+    const bool raised = (h.flags & PF_RAISED) != 0, frontGable = (h.flags & PF_FRONTGABLE) != 0;
+    const float FH = kCurbTop + (raised ? 2.1f : 0.6f), WH = 3.0f;
     const float b0 = h.b0, b1 = h.b1, W = b1 - b0, bc = (b0 + b1) * 0.5f;
     glm::vec4 wall = h.wall, roof = pick(rng, kRoofPalette);
-    if (lot.label == "716") roof = hexColor(0x9A4A32);   // terracotta roof in the satellite view
+    if (h.roof) roof = hexColor(h.roof);
 
-    if ((h.flags & PF_SKIRT) || (!(h.flags & PF_PIERS) && rng.chance(0.55f)))
+    if (raised) {   // ground floor is a stuccoed base with a garage, as at 720
+        lotSolid(lot, SB, SB + D, kCurbTop, FH, b0, b1, hexColor(0xCDBFA3), MAT_CONCRETE);
+        float gb = bc + W * 0.22f;
+        lotVisual(lot, SB - 0.04f, SB, kCurbTop, kCurbTop + 1.9f, gb - 0.9f, gb + 0.9f, hexColor(0xE8E2D2), MAT_WOOD);
+    } else if ((h.flags & PF_SKIRT) || (!(h.flags & PF_PIERS) && rng.chance(0.55f)))
         lotSolid(lot, SB, SB + D, kCurbTop, FH, b0, b1, kBrick, MAT_BRICK);
     else
         for (int i = 0; i <= 3; ++i) {
@@ -520,9 +548,11 @@ World::HouseInfo World::buildBungalow(const Lot& lot, const HouseSpec& h, Rng& r
     for (float bb : {b0, b1})
         for (float aa : {SB, SB + D}) lotVisual(lot, aa - 0.07f, aa + 0.07f, FH, FH + WH, bb - 0.07f, bb + 0.07f, kTrim, MAT_FLAT);
     bool hip = (h.flags & PF_HIP) != 0;
-    lotRoof(lot, SB - 0.5f, SB + D + 0.5f, FH + WH, b0 - 0.5f, b1 + 0.5f, std::min(2.6f, std::min(W, D) * 0.35f), false, hip,
-            roof, wall, 1.4f);
-    if (W > 7.5f && rng.chance(0.5f)) {   // front dormer, as on the Craftsmen in Street View
+    float ridge = frontGable ? std::min(2.8f, W * 0.4f) : std::min(2.6f, std::min(W, D) * 0.35f);
+    lotRoof(lot, SB - 0.5f, SB + D + 0.5f, FH + WH, b0 - 0.5f, b1 + 0.5f, ridge, frontGable, hip, roof, wall, 1.4f);
+    if (frontGable && !hip)   // attic vent in the gable (660's is an oval window)
+        lotVisual(lot, SB - 0.56f, SB - 0.5f, FH + WH + ridge * 0.3f, FH + WH + ridge * 0.3f + 0.5f, bc - 0.3f, bc + 0.3f, kTrim, MAT_FLAT);
+    if (!frontGable && ((h.flags & PF_DORMER) || (W > 7.5f && rng.chance(0.5f)))) {   // front dormer, as on the Craftsmen in Street View
         float dc = bc + W * 0.15f;
         lotVisual(lot, SB + 0.4f, SB + 2.0f, FH + WH + 0.1f, FH + WH + 1.3f, dc - 0.9f, dc + 0.9f, wall, MAT_SIDING);
         lotVisual(lot, SB + 0.37f, SB + 0.4f, FH + WH + 0.35f, FH + WH + 1.05f, dc - 0.55f, dc + 0.55f, kGlass, MAT_GLASS);
@@ -556,6 +586,10 @@ World::HouseInfo World::buildBungalow(const Lot& lot, const HouseSpec& h, Rng& r
     float wb = db + ((db - b0 > b1 - db) ? -1.2f : 1.2f);
     lotVisual(lot, SB - 0.04f, SB, FH + 0.8f, FH + 2.2f, wb - 0.4f, wb + 0.4f, kGlass, MAT_GLASS);
     float nb = full ? bc : (left ? (pb1 + b1) * 0.5f : (b0 + pb0) * 0.5f);
+    if (h.flags & PF_AWNINGS) {
+        buildAwnings(lot, SB, FH + 2.45f, wb - 0.6f, wb + 0.6f);
+        if (!full) buildAwnings(lot, SB, FH + 2.5f, nb - 1.3f, nb + 1.3f);
+    }
     if (!full) {   // ribbon windows on the open side
         lotVisual(lot, SB - 0.025f, SB, FH + 0.7f, FH + 2.3f, nb - 1.2f, nb + 1.2f, kTrim, MAT_FLAT);
         lotVisual(lot, SB - 0.04f, SB, FH + 0.8f, FH + 2.2f, nb - 1.1f, nb + 1.1f, kGlass, MAT_GLASS);
@@ -587,6 +621,7 @@ World::HouseInfo World::buildTwoStory(const Lot& lot, const HouseSpec& h, Rng& r
     const float FH = kCurbTop + 0.5f, ST = 3.0f, WH = 2.0f * ST;
     const float b0 = h.b0, b1 = h.b1, W = b1 - b0, bc = (b0 + b1) * 0.5f;
     glm::vec4 wall = h.wall, roof = pick(rng, kRoofPalette);
+    if (h.roof) roof = hexColor(h.roof);
     lotSolid(lot, SB, SB + D, kCurbTop, FH, b0, b1, kBrick, MAT_BRICK);
     lotSolid(lot, SB, SB + D, FH, FH + WH, b0, b1, wall, MAT_SIDING);
     lotVisual(lot, SB - 0.02f, SB + D + 0.02f, FH + ST - 0.1f, FH + ST + 0.05f, b0 - 0.02f, b1 + 0.02f, kTrim, MAT_FLAT);
@@ -674,6 +709,7 @@ World::HouseInfo World::buildCottage(const Lot& lot, const HouseSpec& h, Rng& rn
     const float FH = kCurbTop + 0.45f, WH = 2.8f;
     const float b0 = h.b0, b1 = h.b1, W = b1 - b0, bc = (b0 + b1) * 0.5f;
     glm::vec4 wall = h.wall, roof = pick(rng, kRoofPalette);
+    if (h.roof) roof = hexColor(h.roof);
     for (int i = 0; i <= 2; ++i) {
         float a = SB + 0.3f + (D - 0.6f) * float(i) / 2.0f;
         for (float b : {b0 + 0.2f, b1 - 0.2f})
@@ -731,29 +767,87 @@ void World::buildPorchRailing(const Lot& lot, float a, float b0, float b1, float
         lotVisual(lot, a - 0.018f, a + 0.018f, FH + 0.12f, FH + 0.78f, b - 0.018f, b + 0.018f, trim, MAT_FLAT);
 }
 
+// Front steps: enough ~18 cm risers to reach the porch (3 for a normal porch, a long
+// flight for a raised house like 720). Each riser is low enough for the cat to step.
 void World::buildSteps(const Lot& lot, float aFront, float b, float FH) {
-    for (int i = 0; i < 3; ++i) {
-        float topY = kCurbTop + (FH - kCurbTop) * float(i + 1) / 4.0f;
-        float hw = 0.6f - 0.005f * float(i);
-        lotSolid(lot, aFront - 0.9f + 0.3f * float(i), aFront, kCurbTop, topY, b - hw, b + hw, kPorchWood, MAT_WOOD);
+    const float rise = FH - kCurbTop, tread = 0.3f;
+    const int n = std::max(3, int(std::ceil(rise / 0.18f)) - 1);   // treads below the porch floor
+    for (int i = 0; i < n; ++i) {
+        float topY = kCurbTop + rise * float(i + 1) / float(n + 1);
+        float hw = 0.6f - 0.003f * float(i);
+        lotSolid(lot, aFront - tread * float(n - i), aFront, kCurbTop, topY, b - hw, b + hw, kPorchWood, MAT_WOOD);
     }
+}
+
+// Striped canvas awnings (brown and white, as in Street View) sloping out from 'a'.
+void World::buildAwnings(const Lot& lot, float a, float y, float b0, float b1) {
+    const glm::vec4 cols[2] = {hexColor(0xF2EEE6), hexColor(0x8B5A3C)};
+    int k = 0;
+    for (float b = b0; b < b1 - 0.01f; b += 0.2f, ++k) {
+        float be = std::min(b + 0.2f, b1);
+        mesh_.quad(lot.p(a, y, b), lot.p(a, y, be), lot.p(a - 0.7f, y - 0.45f, be), lot.p(a - 0.7f, y - 0.45f, b), cols[k & 1], MAT_FLAT);
+    }
+}
+
+// ============================================================================
+// 801 North St: long one-storey building on a tall brick base, cream clapboard,
+// red trim, iron-grille doors (Street View #12, #14).
+// ============================================================================
+World::HouseInfo World::buildCornerStore(const Lot& lot, const HouseSpec& h, Rng& rng) {
+    const float SB = h.front + 0.4f, D = std::max(8.0f, h.depth - 0.4f);
+    const float BASE = kCurbTop + 1.0f, WH = 3.0f;
+    const float b0 = h.b0, b1 = h.b1, bc = (b0 + b1) * 0.5f;
+    const glm::vec4 wall = h.wall, red = hexColor(0x8E2A2A), iron = hexColor(0x1C1C1E);
+    glm::vec4 roof = h.roof ? hexColor(h.roof) : pick(rng, kRoofPalette);
+    lotSolid(lot, SB, SB + D, kCurbTop, BASE, b0, b1, kBrick, MAT_BRICK);
+    lotSolid(lot, SB, SB + D, BASE, BASE + WH, b0, b1, wall, MAT_SIDING);
+    lotVisual(lot, SB - 0.03f, SB + D + 0.03f, BASE, BASE + 0.08f, b0 - 0.03f, b1 + 0.03f, red, MAT_PAINT);
+    for (float bb : {b0, b1})
+        for (float aa : {SB, SB + D}) lotVisual(lot, aa - 0.08f, aa + 0.08f, kCurbTop, BASE + WH, bb - 0.08f, bb + 0.08f, red, MAT_PAINT);
+    lotRoof(lot, SB - 0.4f, SB + D + 0.4f, BASE + WH, b0 - 0.4f, b1 + 0.4f, 1.6f, true, true, roof, wall, 1.0f);
+    // Street door with an iron security grille, and a second one on the side.
+    for (float db : {bc - 1.2f, bc + 1.6f}) {
+        lotVisual(lot, SB - 0.05f, SB, kCurbTop, kCurbTop + 2.5f, db - 0.6f, db + 0.6f, red, MAT_PAINT);
+        lotVisual(lot, SB - 0.07f, SB, kCurbTop, kCurbTop + 2.3f, db - 0.45f, db + 0.45f, hexColor(0x3A2A20), MAT_WOOD);
+        for (float bb = db - 0.4f; bb <= db + 0.41f; bb += 0.1f)
+            lotVisual(lot, SB - 0.1f, SB - 0.07f, kCurbTop, kCurbTop + 2.3f, bb - 0.012f, bb + 0.012f, iron, MAT_METAL);
+    }
+    // Red-framed windows down both long sides (the 8th St side is the one you walk past).
+    for (float a = SB + 1.8f; a < SB + D - 1.0f; a += 2.8f)
+        for (float side : {0.0f, 1.0f}) {
+            float bf = side > 0.5f ? b1 : b0, sgn = side > 0.5f ? 1.0f : -1.0f;
+            lotVisual(lot, a - 0.55f, a + 0.55f, BASE + 0.4f, BASE + 2.3f, bf, bf + sgn * 0.03f, red, MAT_PAINT);
+            lotVisual(lot, a - 0.45f, a + 0.45f, BASE + 0.5f, BASE + 2.2f, bf, bf + sgn * 0.05f, kGlass, MAT_GLASS);
+        }
+    doors_.push_back({lot.p(SB - 0.4f, kCurbTop, bc - 1.2f), lot.label, false});
+    return {SB - 0.6f, SB + D, bc - 1.2f};
 }
 
 // ============================================================================
 // The overgrown gap on the east side - and the future mall site.
 // ============================================================================
 void World::buildVacant(const Lot& lot, Rng& rng) {
+    // 624 (Street View #15): a mowed lot behind chain-link with a FOR SALE sign, a big
+    // bare tree at the front, a small cottage at the back - and an overgrown rear half.
     const float w = lot.width;
-    glm::vec3 a = lot.p(1.4f, 0.0f, 0.3f), b = lot.p(lot.depth - 0.4f, 0.0f, w - 0.3f);
+    glm::vec3 a = lot.p(lot.depth * 0.45f, 0.0f, 0.3f), b = lot.p(lot.depth - 0.4f, 0.0f, w - 0.3f);
     buildTallGrass(a.x, a.z, b.x, b.z, kCurbTop, 24.0f, rng);
     for (int i = 0; i < 3; ++i)
-        buildBush(lot.p(rng.range(6.0f, lot.depth - 3.0f), kCurbTop, rng.range(1.2f, w - 1.2f)), rng.range(0.5f, 0.85f), false, rng);
-    glm::vec3 tire = lot.p(rng.range(5.0f, 9.0f), kCurbTop, w * 0.3f);
+        buildBush(lot.p(rng.range(lot.depth * 0.5f, lot.depth - 3.0f), kCurbTop, rng.range(1.2f, w - 1.2f)), rng.range(0.5f, 0.85f), false, rng);
+    buildLiveOak(lot.p(2.2f, kCurbTop, 1.6f), 1.1f, rng);
+    {   // little cottage at the back of the lot
+        const float c0 = lot.depth - 9.0f, c1 = lot.depth - 3.0f, cb0 = w * 0.35f, cb1 = w * 0.35f + 5.0f;
+        glm::vec4 cw = hexColor(0xE9E2CF);
+        lotSolid(lot, c0, c1, kCurbTop, kCurbTop + 3.0f, cb0, cb1, cw, MAT_SIDING);
+        lotRoof(lot, c0 - 0.3f, c1 + 0.3f, kCurbTop + 3.0f, cb0 - 0.3f, cb1 + 0.3f, 1.6f, true, false, hexColor(0x5A4A42), cw, 0.8f);
+        lotVisual(lot, c0 - 0.05f, c0, kCurbTop, kCurbTop + 2.1f, cb0 + 2.0f, cb0 + 2.9f, hexColor(0x4A6A5A), MAT_WOOD);
+    }
+    glm::vec3 tire = lot.p(rng.range(lot.depth * 0.5f, lot.depth * 0.6f), kCurbTop, w * 0.2f);
     mesh_.cylinder(glm::translate(glm::mat4(1.0f), tire), 0.36f, 0.36f, 0.2f, hexColor(0x1A1A1A), MAT_FLAT, 12);
     mesh_.cylinder(glm::translate(glm::mat4(1.0f), tire + glm::vec3(0, 0.005f, 0)), 0.2f, 0.2f, 0.2f, hexColor(0x3B3226), MAT_DIRT, 10);
     collider(tire - glm::vec3(0.36f, 0, 0.36f), tire + glm::vec3(0.36f, 0.2f, 0.36f), glm::vec3(0.1f), COL_SOLID);
-    // Abandoned porch couch (hide under it or sit on it).
-    float ca = 13.0f, cb = w * 0.5f;
+    // Abandoned couch out in the long grass (hide under it or sit on it).
+    float ca = lot.depth * 0.55f, cb = w * 0.6f;
     glm::vec4 couch = hexColor(0x7A6A3A);
     lotSolid(lot, ca - 0.45f, ca + 0.45f, kCurbTop + 0.25f, kCurbTop + 0.48f, cb - 1.0f, cb + 1.0f, couch, MAT_DIRT);
     lotSolid(lot, ca + 0.25f, ca + 0.45f, kCurbTop + 0.48f, kCurbTop + 0.95f, cb - 1.0f, cb + 1.0f, couch, MAT_DIRT);
@@ -762,8 +856,11 @@ void World::buildVacant(const Lot& lot, Rng& rng) {
     for (float da : {-0.4f, 0.33f})
         for (float db : {-0.95f, 0.88f})
             lotSolid(lot, ca + da, ca + da + 0.07f, kCurbTop, kCurbTop + 0.25f, cb + db, cb + db + 0.07f, hexColor(0x3A2A1A), MAT_WOOD);
-    // STORY HOOK: the developer's sign. FUTURE(STORY): ground zero for the mall plot.
-    buildSign(lot.p(0.9f, kCurbTop + 1.9f, w * 0.5f), lot.towardStreet(), std::min(2.8f, w - 0.6f), 1.6f,
+    // The real FOR SALE sign on the fence...
+    buildSign(lot.p(0.6f, kCurbTop + 0.9f, w * 0.72f), lot.towardStreet(), 0.9f, 0.6f, {"FOR SALE", "LOT", "CALL NOW"},
+              hexColor(0xF2F2F2), hexColor(0xB01E1E));
+    // ...and STORY HOOK: the developer's sign. FUTURE(STORY): ground zero for the mall plot.
+    buildSign(lot.p(3.0f, kCurbTop + 1.9f, w * 0.5f), lot.towardStreet(), std::min(2.8f, w - 0.6f), 1.6f,
               {"COMING SOON!", "THE SHOPPES AT", "SPANISH TOWN", "LUXURY LIFESTYLE MALL", "PELICAN STATE DEVELOPMENT LLC"},
               hexColor(0xF5F3EA), hexColor(0x8A1E3A));
 }
@@ -804,6 +901,10 @@ void World::buildFence(glm::vec3 a, glm::vec3 b, float h, int style, const glm::
         int i = 0;
         for (float t = 0.07f; t < len; t += 0.14f, ++i)
             boxAt(a + dir * t, 0.04f, 0.011f, a.y + 0.04f, a.y + h - ((i & 1) ? 0.04f : 0.0f), color, MAT_FLAT);
+    } else if (style == FENCE_CHAIN) {   // posts, top rail and a wire mesh
+        boxAt(mid, len * 0.5f, 0.02f, a.y + h - 0.04f, a.y + h, color, MAT_METAL);
+        for (float t = 0.04f; t < len; t += 0.08f) boxAt(a + dir * t, 0.003f, 0.003f, a.y, a.y + h - 0.04f, color * 0.85f, MAT_METAL);
+        for (float y = 0.1f; y < h - 0.05f; y += 0.1f) boxAt(mid, len * 0.5f, 0.003f, a.y + y, a.y + y + 0.006f, color * 0.85f, MAT_METAL);
     } else {
         for (float y : {0.1f, 0.9f}) boxAt(mid, len * 0.5f, 0.012f, a.y + h * y, a.y + h * y + 0.025f, color, MAT_METAL);
         for (float t = 0.06f; t < len; t += 0.12f) boxAt(a + dir * t, 0.009f, 0.009f, a.y, a.y + h, color, MAT_METAL);
@@ -970,49 +1071,59 @@ void World::buildCar(const glm::vec3& c, bool facingSouth, const glm::vec4& colo
 
 void World::buildCars(Rng& rng) {
     // N 8th is one-way northbound with parking on the east side only (Street View).
+    // Cars and colours as parked in the Street View walk (type 0 sedan, 1 pickup, 2 SUV/wagon).
     const float laneX = kRoadHalf - 1.05f;
-    const float zs[] = {15.0f, 31.0f, 47.5f, 61.5f, 89.0f, 104.0f, 132.0f, 158.0f};
-    int i = 0;
-    for (float z : zs) {
-        int type = rng.irange(0, 2);
-        buildCar({laneX, 0.0f, z}, false, hexColor(kCarPalette[size_t(i++) % 8]), type);
-    }
+    struct P { float z; uint32_t color; int type; };
+    const P cars[] = {{20.0f, 0x4A5058, 2}, {26.5f, 0xC9CDD2, 0}, {36.0f, 0xEDEDED, 2}, {92.0f, 0x6B6F74, 0},
+                      {98.5f, 0x2E3A30, 2}, {116.0f, 0xB0201E, 2}, {128.0f, 0xC9B48A, 0}, {198.0f, 0x1E1F22, 2}};
+    for (const P& c : cars) buildCar({laneX, 0.0f, c.z}, false, hexColor(c.color), c.type);
     // N 9th is one-way southbound; a few cars along its west curb.
-    for (float z : {38.0f, 95.0f, 140.0f})
+    int i = 0;
+    for (float z : {49.0f, 122.0f, 180.0f})
         buildCar({kNinthX - laneX, 0.0f, z}, true, hexColor(kCarPalette[size_t(i++) % 8]), rng.irange(0, 2));
 }
 
 void World::buildStreetTrees(Rng& rng) {
+    // Positions from the Street View walk.
     const float sx = (kRoadHalf + 0.15f + kStripOuter) * 0.5f;   // centre of the grass strip
-    // A guaranteed climbable live oak right next to the spawn point.
-    buildLiveOak({sx, kCurbTop, 27.0f}, 1.0f, rng);
-    for (float z : {79.0f, 121.0f}) buildLiveOak({sx, kCurbTop, z}, rng.range(0.9f, 1.1f), rng);
-    for (float z : {52.0f, 101.0f, 163.0f}) buildCrapeMyrtle({sx, kCurbTop, z}, rng);
-    for (float z : {20.0f, 51.0f, 92.0f, 130.0f}) buildLiveOak({-sx, kCurbTop, z}, rng.range(0.9f, 1.15f), rng);
-    for (float z : {67.0f, 113.0f, 155.0f}) buildCrapeMyrtle({-sx, kCurbTop, z}, rng);
-    for (float z : {46.0f, 104.0f}) buildLiveOak({kNinthX - sx, kCurbTop, z}, rng.range(0.85f, 1.0f), rng);
-    for (float z : {77.0f, 136.0f}) buildCrapeMyrtle({kNinthX - sx, kCurbTop, z}, rng);
+    // West strip: the big live oaks by Spanish Town Rd and in front of 721, plus crape myrtles.
+    // The z = 12 oak is right across from the spawn point (every live oak is climbable).
+    for (float z : {12.0f, 40.0f, 62.0f}) buildLiveOak({-sx, kCurbTop, z}, z == 40.0f ? 1.2f : 1.0f, rng);
+    for (float z : {95.0f, 150.0f, 195.0f}) buildCrapeMyrtle({-sx, kCurbTop, z}, rng);
+    // East strip: crape myrtles flanking the 742 apartments, an oak mid-block.
+    for (float z : {21.0f, 31.0f, 100.0f, 165.0f}) buildCrapeMyrtle({sx, kCurbTop, z}, rng);
+    buildLiveOak({sx, kCurbTop, 118.0f}, 1.0f, rng);
+    // Two tall Italian cypresses beside 630 (Street View #16, #33).
+    for (float z : {162.5f, 165.0f}) {
+        glm::vec3 b(9.5f, kCurbTop, z);
+        mesh_.limb(b, b + glm::vec3(0, 1.0f, 0), 0.12f, 0.1f, kBark, MAT_DIRT, 6);
+        mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), b + glm::vec3(0, 4.2f, 0)), {0.75f, 3.6f, 0.75f}, hexColor(0x2C4A2A), MAT_LEAVES, 8, 8);
+        collider(b - glm::vec3(0.3f, 0, 0.3f), b + glm::vec3(0.3f, 2.0f, 0.3f), glm::vec3(kLeaf), COL_SOLID);
+    }
+    // N 9th.
+    for (float z : {59.0f, 134.0f}) buildLiveOak({kNinthX - sx, kCurbTop, z}, rng.range(0.85f, 1.0f), rng);
+    for (float z : {99.0f, 175.0f}) buildCrapeMyrtle({kNinthX - sx, kCurbTop, z}, rng);
     // Wooded strip between N 9th and I-110.
+    const float beltW = kNinthX + kRoadHalf + kWalkW + 1.5f;
     for (float z = -30.0f; z < L + 30.0f; z += rng.range(8.0f, 12.0f)) {
-        float x = rng.range(68.5f, 77.0f);
-        if (std::fabs(z) < 6.0f || std::fabs(z - L) < 8.0f) continue;   // keep the cross streets clear
-        buildLiveOak({x, kCurbTop, z}, rng.range(0.8f, 1.1f), rng);
+        if (std::fabs(z) < 7.0f || std::fabs(z - L) < 9.0f) continue;   // keep the cross streets clear
+        buildLiveOak({rng.range(beltW, kI110West - 2.0f), kCurbTop, z}, rng.range(0.8f, 1.1f), rng);
     }
 }
 
-// Wooden utility poles and overhead lines down the west strip (very visible in Street View).
+// Wooden utility poles and overhead lines down the west strip, with cobra-head
+// street lights on some poles (as in Street View #29-#35).
 void World::buildUtilityPoles() {
-    const float x = -((kRoadHalf + 0.15f + kStripOuter) * 0.5f) - 0.2f;
-    const glm::vec4 wood = hexColor(0x5E5143), wire = hexColor(0x1A1A1A);
-    const float zs[] = {11.0f, 41.0f, 72.0f, 106.0f, 140.0f, 166.0f};
+    const float x = kPoleX;
+    const glm::vec4 wood = hexColor(0x5E5143), wire = hexColor(0x1A1A1A), metal = hexColor(0x8A8D90);
     const float H = 10.0f;
     std::vector<glm::vec3> prevEnds;
-    for (float z : zs) {
+    for (float z : kPoleZ) {
         glm::vec3 b(x, kCurbTop, z);
         mesh_.cylinder(glm::translate(glm::mat4(1.0f), b), 0.15f, 0.12f, H, wood, MAT_WOOD, 7);
         collider(b - glm::vec3(0.14f, 0, 0.14f), b + glm::vec3(0.14f, H, 0.14f), glm::vec3(wood), COL_SOLID);
         visual(b + glm::vec3(-1.1f, H - 0.6f, -0.06f), b + glm::vec3(1.1f, H - 0.48f, 0.06f), wood, MAT_WOOD);
-        if (z == 72.0f)
+        if (z == 107.0f)
             mesh_.cylinder(glm::translate(glm::mat4(1.0f), b + glm::vec3(0.3f, H - 2.2f, 0)), 0.22f, 0.22f, 0.8f,
                            hexColor(0x8C9196), MAT_METAL, 8);   // transformer can
         std::vector<glm::vec3> ends = {b + glm::vec3(-1.0f, H - 0.45f, 0), b + glm::vec3(0.0f, H - 0.45f, 0),
@@ -1020,24 +1131,28 @@ void World::buildUtilityPoles() {
         if (!prevEnds.empty())
             for (size_t k = 0; k < ends.size(); ++k) {
                 glm::vec3 prev = prevEnds[k];
-                for (int s = 1; s <= 8; ++s) {
-                    float t = float(s) / 8.0f;
-                    glm::vec3 p = glm::mix(prevEnds[k], ends[k], t) - glm::vec3(0, 0.6f * 4.0f * t * (1.0f - t), 0);
+                for (int s = 1; s <= 10; ++s) {
+                    float t = float(s) / 10.0f;
+                    glm::vec3 p = glm::mix(prevEnds[k], ends[k], t) - glm::vec3(0, 0.8f * 4.0f * t * (1.0f - t), 0);
                     mesh_.beam(prev, p, 0.025f, wire, MAT_FLAT);
                     prev = p;
                 }
             }
         prevEnds = ends;
-        {
-            glm::vec3 lampBase(x + 0.5f, kCurbTop, z);
-            mesh_.cylinder(glm::translate(glm::mat4(1.0f), lampBase), 0.03f, 0.03f, 2.5f,
-                           hexColor(0x3A3A3A), MAT_METAL, 6);
-            // Street lamp on top of each pole (no Z offset — lamp head sits directly atop pole).
-            mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), lampBase + glm::vec3(0, 2.5f, 0.0f)),
-                            glm::vec3(0.15f, 0.12f, 0.15f),
-                            hexColor(0xFFF4D0), MAT_GLOW, 8, 6);
+        bool lamp = false;
+        for (float lz : kLampZ) lamp |= lz == z;
+        if (lamp) {   // cobra-head: a curved arm out over the street and a lamp housing
+            glm::vec3 a0 = b + glm::vec3(0.1f, kLampHeight - 0.5f, 0), a1 = b + glm::vec3(0.8f, kLampHeight + 0.15f, 0);
+            glm::vec3 head = b + glm::vec3(kLampArm, kLampHeight, 0);
+            mesh_.limb(a0, a1, 0.04f, 0.035f, metal, MAT_METAL, 6);
+            mesh_.limb(a1, head - glm::vec3(0.25f, -0.05f, 0), 0.035f, 0.03f, metal, MAT_METAL, 6);
+            mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), head + glm::vec3(0, 0.06f, 0)), {0.32f, 0.1f, 0.16f}, metal, MAT_METAL, 8, 5);
+            mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), head - glm::vec3(0, 0.02f, 0)), {0.24f, 0.05f, 0.12f},
+                            hexColor(0xFFF4D0), MAT_GLOW, 8, 4);   // the lens: glows at night
         }
     }
+    // Mid-block ONE WAY sign on the west strip (Street View #8): 8th runs north.
+    buildCornerSign({-((kRoadHalf + 0.15f + kStripOuter) * 0.5f) + 0.3f, kCurbTop, 80.0f}, {0, 0, 1}, "", "", false, {0, 0, -1});
 }
 
 // ============================================================================
@@ -1139,8 +1254,8 @@ void World::buildCornerSign(const glm::vec3& base, const glm::vec3& facing, cons
             }
         }
     };
-    blade(glm::vec3(0, 0, 1), 2.95f, street1, true);    // N-S street
-    blade(glm::vec3(1, 0, 0), 3.15f, street2, false);   // E-W street
+    if (!street1.empty()) blade(glm::vec3(0, 0, 1), 2.95f, street1, true);    // N-S street
+    if (!street2.empty()) blade(glm::vec3(1, 0, 0), 3.15f, street2, false);   // E-W street
 }
 
 // ============================================================================
@@ -1181,13 +1296,13 @@ void World::buildBackdrop(Rng& rng) {
     }
     // West side of Bungalow Ln (facing the lane).
     l.origin = {kLaneX - kLaneHalf - 2.5f, 0.0f}; l.aDir = {-1, 0}; l.bDir = {0, 1};
-    row(l, 7.0f, 65.0f);
-    row(l, 73.0f, 168.0f);
+    row(l, 8.0f, kLucillaZ0 - 2.0f);
+    row(l, kLucillaZ1 + 2.0f, L - 10.0f);
 }
 
 void World::buildInterstate(Rng& rng) {
     // I-110 just east of N 9th, with Spanish Town Rd and North St bridging over it.
-    const float x0 = 79.0f, x1 = 124.0f, mid = 101.5f;
+    const float x0 = kI110West, x1 = kI110East, mid = (kI110West + kI110East) * 0.5f;
     const glm::vec4 white = hexColor(0xE8E8E2), yellow = hexColor(0xD8B33A), conc = hexColor(0xA8A59E);
     mesh_.groundRect(x0 + 1.0f, -110.0f, x0 + 1.15f, L + 110.0f, 0.006f, white, MAT_FLAT);
     mesh_.groundRect(mid - 1.6f, -110.0f, mid - 1.45f, L + 110.0f, 0.006f, yellow, MAT_FLAT);
@@ -1204,7 +1319,7 @@ void World::buildInterstate(Rng& rng) {
         for (float x : {x0 + 1.0f, mid - 0.8f, x1 - 2.6f}) visual({x, 0.0f, zc - hw + 1.0f}, {x + 1.6f, 5.6f, zc + hw - 1.0f}, conc, MAT_CONCRETE);
     }
     // Overhead sign for the exit seen on the map.
-    const float gz = 120.0f;
+    const float gz = 155.0f;
     const glm::vec4 steel = hexColor(0x8A8D90);
     for (float x : {x0 + 0.6f, mid - 0.2f}) visual({x, 0.0f, gz - 0.2f}, {x + 0.4f, 6.8f, gz + 0.2f}, steel, MAT_METAL);
     visual({x0 + 0.6f, 6.4f, gz - 0.15f}, {mid + 0.2f, 6.8f, gz + 0.15f}, steel, MAT_METAL);

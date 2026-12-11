@@ -36,17 +36,17 @@ If your system is running other workloads, these flags reduce GPU/CPU pressure:
 ### Spawn examples
 
 ```bash
-# East sidewalk near Spanish Town Rd (default)
+# East sidewalk at 747's flamingo flock, by Spanish Town Rd (default)
 ./catops --1080
 
 # Street centre, 10 m south of Spanish Town Rd
 ./catops --1080 --spawn 0 10 0
 
-# Near the back fence of the first lot on the east side
-./catops --1080 --spawn 6 40 90
+# Facing 720, the raised house with the long staircase
+./catops --1080 --spawn 6 46 90
 
 # Facing north, near North Street
-./catops --1080 --spawn 0 165 180
+./catops --1080 --spawn 0 215 180
 ```
 
 ## Controls

@@ -197,18 +197,17 @@ void main() {
 
     vec3 c = base * (amb * 0.62f + sunCol * ndl * 0.78f * dayFactor);
 
-    // ---- Point lights: street lamps (hardcoded positions) --------------------
-    // West strip utility poles at x ≈ -4.075, lamp heads at y = 2.62
-    // 6 lamps along z = {11, 41, 72, 106, 140, 166}
+    // ---- Point lights: cobra-head street lamps on the west-strip utility poles ----
+    // Must match kPoleX + kLampArm, kCurbTop + kLampHeight and kLampZ in src/world.h.
     if (pc.params.z > 0.01f) {  // intensity > 0 means lights are on
-        const vec3 kLampPos = vec3(-4.075f, 2.62f, 0.0f);
-        const float lampZ[6] = float[](11.0f, 41.0f, 72.0f, 106.0f, 140.0f, 166.0f);
+        const vec3 kLampPos = vec3(-2.875f, 7.62f, 0.0f);
+        const float lampZ[4] = float[](45.0f, 77.0f, 137.0f, 212.0f);
         vec3 lampColor = vec3(1.0f, 0.85f, 0.55f);
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 4; i++) {
             vec3 lp = vec3(kLampPos.x, kLampPos.y, lampZ[i]);
             vec3 toLamp = lp - vWorld;
             float dist = length(toLamp);
-            float atten = 1.0f / (1.0f + 0.3f * dist + 0.1f * dist * dist);
+            float atten = 1.0f / (1.0f + 0.05f * dist + 0.03f * dist * dist);   // tuned for lamps ~7.5 m up
             vec3 Lp = normalize(toLamp);
             float ndlP = max(dot(N, Lp), 0.0f);
             c += lampColor * atten * pc.params.z * (ndlP * 0.5f + 0.15f);
