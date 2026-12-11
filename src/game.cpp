@@ -75,7 +75,7 @@ int Game::run(const Options& opt) {
     npc_.loadDogs(world_.dogs());
     effects_.setMaxParticles(opt_.maxParticles);
     renderer_.init(window_, opt.validation);
-    renderer_.uploadStatic(world_.staticVertices());
+    renderer_.uploadScene(world_.scene());
     input_.init(window_);
     glm::vec3 spawn = world_.spawnPoint();
     float spawnYaw = world_.spawnYaw();
@@ -287,11 +287,14 @@ void Game::render(float frameDt) {
     // Damage numbers as screen-space UI overlay.
     float dmgAspect = renderer_.height() > 0 ? float(renderer_.width()) / float(renderer_.height()) : 16.0f / 9.0f;
     effects_.buildDamageUI(ui_, camera_.projection(dmgAspect) * view, int(renderer_.width()), int(renderer_.height()));
-    if (showOverlay_) buildOverlay(ui_);
-
     FrameParams fp;
     float aspect = renderer_.height() > 0 ? float(renderer_.width()) / float(renderer_.height()) : 16.0f / 9.0f;
     fp.viewProj = camera_.projection(aspect) * view;
+    // Frustum-cull the static world per chunk; small props / sign text / grass only near the camera.
+    cullScene(world_.scene(), fp.viewProj, camera_.position(), kDetailDistance, staticDraws_, &cullStats_);
+    fp.staticDraws = &staticDraws_;
+    if (showOverlay_) buildOverlay(ui_);
+
     fp.camPos = camera_.position();
     fp.sunDir = computeSunDir(dayTime_);
     fp.skyColor = computeSkyColor(dayTime_);
@@ -328,6 +331,9 @@ void Game::buildOverlay(MeshBuilder& ui) {
     std::snprintf(buf, sizeof buf, "POS X %.2f  Y %.2f  Z %.2f   (%.0f M SOUTH OF SPANISH TOWN RD)", p.pos.x, p.pos.y, p.pos.z,
                   std::max(0.0f, p.pos.z));
     lines.push_back({buf, white});
+    std::snprintf(buf, sizeof buf, "SCENE CHUNKS %d/%d  DRAWS %d  INSTANCES %d  TRIS %.0fK", cullStats_.chunksVisible,
+                  cullStats_.chunksTotal, cullStats_.draws, int(cullStats_.instances), double(cullStats_.triangles) / 1000.0);
+    lines.push_back({buf, dim});
 
     std::string st;
     if (p.climbing) st = "CLIMBING";

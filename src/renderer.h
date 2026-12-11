@@ -8,6 +8,7 @@
 #pragma once
 
 #include "mesh.h"
+#include "scene.h"
 
 #include <vulkan/vulkan.h>
 #include <glm/glm.hpp>
@@ -26,6 +27,7 @@ struct FrameParams {
     float fogDensity = 0.002f;
     float time = 0.0f;
     float lampIntensity = 0.0f;   // point light intensity, 0 = lamps off
+    const std::vector<DrawItem>* staticDraws = nullptr;   // culled static-world draws (see cullScene)
     const std::vector<Vertex>* opaque = nullptr;
     const std::vector<Vertex>* transparent = nullptr;
     const std::vector<Vertex>* ui = nullptr;
@@ -35,7 +37,8 @@ class Renderer {
 public:
     void init(GLFWwindow* window, bool enableValidation);
     void shutdown();
-    void uploadStatic(const std::vector<Vertex>& verts);
+    // Upload the chunked, indexed, instanced static world (vertex, index and instance buffers).
+    void uploadScene(const StaticScene& scene);
     void drawFrame(const FrameParams& fp);
     void notifyResized() { framebufferResized_ = true; }
 
@@ -109,9 +112,10 @@ private:
     Frame frames_[kFramesInFlight];
     int frameIndex_ = 0;
 
-    VkBuffer staticBuf_ = VK_NULL_HANDLE;
-    VkDeviceMemory staticMem_ = VK_NULL_HANDLE;
-    uint32_t staticCount_ = 0;
+    struct GpuBuffer { VkBuffer buf = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; };
+    GpuBuffer uploadBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage);
+    void destroyBuffer(GpuBuffer& b);
+    GpuBuffer staticVB_, staticIB_, instanceVB_;   // instanceVB_[0] is the identity instance
 
     bool framebufferResized_ = false;
     bool warnedOverflow_ = false;

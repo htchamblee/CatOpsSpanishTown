@@ -150,8 +150,9 @@ src/renderer.{h,cpp}             Vulkan: instance/device/swapchain, render pass,
 src/input.{h,cpp}                polled keyboard/mouse with edge detection
 src/camera.{h,cpp}               third-person chase camera with collision
 src/mesh.{h,cpp}                 vertex format + primitive builders (box, ellipsoid, cylinder, gable roof)
+src/scene.{h,cpp}                static scene packing (chunks, index buffer, instances) and per-frame culling
 src/text.{h,cpp}                 5×7 bitmap font as quads (HUD and in-world signs)
-src/world.{h,cpp}                N 8th Street layout, houses/trees/cars/fences/flamingos, collision and stealth queries
+src/world.{h,cpp}                N 8th Street layout, houses/trees/cars/fences/flamingos, spatial grid for collision and stealth queries
 src/player.{h,cpp}               cat controller: movement, collision, jump/mantle, climbing, wall press, stats, visibility
 src/cat_model.{h,cpp}            procedural low-poly cat and its animation poses
 src/inventory.{h,cpp}            tools and what they do
@@ -161,7 +162,14 @@ src/npc.{h,cpp}                  the dogs: model, porch patrol, barking, fleeing
 
 Rendering notes:
 
-- Static world geometry (~600k vertices) is baked once into a device-local vertex buffer.
+- The static world is packed once at load (`scene.cpp`) into device-local vertex, index and instance buffers:
+  - Unique geometry (houses, streets) is split into 32 m chunks. Each chunk has a bounding box and is frustum-culled every frame.
+  - Repeated props are instanced: live oaks (4 variants), crape myrtles, bushes, flamingos, cars, and most plain boxes (pickets, posts, slats, rails, steps). Each instance carries a model matrix and a tint. The vertex shader replaces pure-white vertex colours with the tint, so one car model covers every paint colour.
+  - Fence pickets, grass blades, sign text and other small props sit in a *detail* layer that is drawn only within 70 m of the camera.
+  - Identical vertices are merged behind a 32-bit index buffer. The block is about 124k unique vertices plus about 5.3k instances, where the old flat buffer held about 768k vertices.
+  - The overlay's `SCENE` line shows visible chunks, draw calls, instances and triangles.
+- Collision, support-height, raycast and stealth-zone queries use an 8 m uniform grid, so a query only tests the boxes near it. A player-and-dogs physics step went from about 17 µs to under 1 µs.
+- Tree, bush and car variants are picked from a hash of their position. They still consume the same layout random numbers as before instancing, so fences, porch sides and roof colours don't reshuffle.
 - The cat, particles and HUD are rebuilt every frame into a persistently mapped per-frame buffer.
 - There are three pipelines: opaque, alpha-blended, and screen-space UI.
 - Lighting is a directional sun plus hemispheric ambient, with Blinn specular on paint and glass, and distance fog.

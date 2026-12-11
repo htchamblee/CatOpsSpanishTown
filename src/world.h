@@ -23,6 +23,9 @@
 
 #include "mesh.h"
 #include "npc.h"
+#include "scene.h"
+
+#include <functional>
 
 #include <glm/glm.hpp>
 #include <cstdint>
@@ -147,7 +150,8 @@ class World {
 public:
     void build();
 
-    const std::vector<Vertex>& staticVertices() const { return mesh_.verts; }
+    // GPU-ready static world: chunked, indexed, instanced (built at the end of build()).
+    const StaticScene& scene() const { return scene_; }
     const std::vector<Box>& boxes() const { return boxes_; }
     std::vector<Door>& doors() { return doors_; }
     glm::vec3 spawnPoint() const { return spawn_; }
@@ -170,6 +174,9 @@ public:
     bool nearestWall(const glm::vec2& p, float yMin, float yMax, float maxDist, glm::vec3* color,
                      glm::vec2* normal) const;
     Door* nearestDoor(const glm::vec3& p, float maxDist);
+
+    // Spatial grid used by every query above (cells of kGridCell metres).
+    static constexpr float kGridCell = 8.0f;
 
 
     const std::vector<Dog>& dogs() const { return dogs_; }  // for NpcSystem
@@ -221,6 +228,37 @@ private:
     void slab(float x0, float x1, float z0, float z1, const glm::vec4& c, int mat);
     void blockGround(float x0, float x1, float z0, float z1, Edge w, Edge e, Edge n, Edge s);
     void zone(const glm::vec3& mn, const glm::vec3& mx, ZoneType t, const glm::vec3& color);
+    // Square-section beam a->b (instanced when the material allows).
+    void beam(const glm::vec3& a, const glm::vec3& b, float thickness, const glm::vec4& color, int mat);
+    void detailText(const glm::vec3& origin, const glm::vec3& right, const glm::vec3& down, float px,
+                    const std::string& str, const glm::vec4& color, int mat);
+
+    // ---- Instancing --------------------------------------------------------
+    // Boxes in materials whose patterns come from world position (not UVs) are drawn
+    // as instances of a white unit cube, tinted to their colour.
+    static bool instanceable(int mat);
+    int boxProto(int mat);
+    void addInstance(int proto, const glm::mat4& model, const glm::vec4& tint, bool detail);
+    // Build a prototype mesh at the origin (helpers emit plain geometry, no colliders).
+    int makeProto(const std::function<void()>& build);
+    // Run a builder for its colliders only (geometry is discarded).
+    void collidersOnly(const std::function<void()>& build);
+    void buildOakGeometry(Rng& rng);
+    void buildCrapeGeometry(Rng& rng);
+    void buildBushGeometry(bool azalea, Rng& rng);
+    void buildFlamingoGeometry();
+    void buildCarGeometry(const glm::vec3& center, bool facingSouth, const glm::vec4& color, int type);
+    void finalizeScene();
+
+    // ---- Spatial grid ------------------------------------------------------
+    struct Grid {
+        glm::vec2 origin{0.0f};
+        int nx = 0, nz = 0;
+        std::vector<std::vector<uint32_t>> cells;
+    };
+    template <class Item> void buildGrid(Grid& g, const std::vector<Item>& items);
+    // Call f(index) once for every item whose cells overlap [mn, mx] (xz).
+    template <class F> void forEachIn(const Grid& g, std::vector<uint32_t>& stamps, glm::vec2 mn, glm::vec2 mx, F f) const;
 
     void buildGround();
     void buildParcels(Rng& rng);
@@ -258,6 +296,16 @@ private:
     void buildCapitol();
 
     MeshBuilder mesh_;
+    std::vector<MeshBuilder> protoMeshes_;
+    std::vector<SceneInstance> instances_;
+    StaticScene scene_;
+    bool buildingProto_ = false, collidersOnly_ = false;
+    int boxProtos_[32];
+    std::vector<int> oakProtos_, crapeProtos_, bushProtos_[2];
+    int flamingoProto_ = -1, carProtos_[3] = {-1, -1, -1};
+    Grid boxGrid_, zoneGrid_;
+    mutable std::vector<uint32_t> boxStamp_, zoneStamp_;
+    mutable uint32_t stamp_ = 0;
     std::vector<Box> boxes_;
     std::vector<Dog> dogs_;  // NPC dogs
     std::vector<Zone> zones_;

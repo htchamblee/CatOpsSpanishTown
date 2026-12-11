@@ -1,13 +1,20 @@
 #version 450
 // CatOps: Spanish Town - shared vertex shader for world, effects and UI passes.
-// Every vertex is already in world space (static world is baked; dynamic meshes
-// are transformed on the CPU each frame), so only a view-projection is needed.
+// Static-world prototypes (trees, cars, flamingos, boxes...) are instanced: each
+// instance supplies a model matrix and a tint. Plain geometry (chunked world
+// triangles, the cat, particles, UI) is already in world space and is drawn with
+// instance 0, the identity.
 
 layout(location = 0) in vec3 inPos;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec4 inColor;
 layout(location = 3) in vec2 inUV;
 layout(location = 4) in float inMat;
+layout(location = 5) in vec4 iModel0;   // per-instance model matrix, by columns
+layout(location = 6) in vec4 iModel1;
+layout(location = 7) in vec4 iModel2;
+layout(location = 8) in vec4 iModel3;
+layout(location = 9) in vec4 iTint;     // w > 0.5: recolour pure-white vertices with rgb
 
 layout(push_constant) uniform PC {
     mat4 viewProj;
@@ -26,7 +33,12 @@ layout(location = 4) flat out int vMat;
 const int MAT_BLADE = 17;
 
 void main() {
-    vec3 p = inPos;
+    mat4 model = mat4(iModel0, iModel1, iModel2, iModel3);
+    vec3 p = (model * vec4(inPos, 1.0)).xyz;
+    // Prototype scales are axis-aligned or uniform, so mat3(model) keeps normal directions.
+    vec3 n = mat3(model) * inNormal;
+    vec4 col = inColor;
+    if (iTint.w > 0.5 && all(greaterThanEqual(inColor.rgb, vec3(0.999)))) col.rgb = iTint.rgb;
     int mat = int(inMat + 0.5);
     if (mat == MAT_BLADE) {
         // Tall-grass sway: uv.y is 0 at the root and 1 at the tip.
@@ -38,8 +50,8 @@ void main() {
         p.z += sway * 0.6 * k;
     }
     vWorld  = p;
-    vNormal = inNormal;
-    vColor  = inColor;
+    vNormal = n;
+    vColor  = col;
     vUV     = inUV;
     vMat    = mat;
     gl_Position = pc.viewProj * vec4(p, 1.0);

@@ -46,6 +46,33 @@ glm::vec4 jitter(const glm::vec4& c, Rng& r, float amt) {
     return glm::vec4(glm::clamp(glm::vec3(c) * k, 0.0f, 1.0f), c.a);
 }
 
+// Instanced plants pick their variant and yaw from a hash of where they stand, not
+// from the layout stream, so adding or changing prototypes never reshuffles the map.
+uint32_t posHash(const glm::vec3& p, uint32_t salt) {
+    uint32_t h = salt * 0x9E3779B9u;
+    for (float f : {p.x, p.y, p.z}) {
+        uint32_t u = uint32_t(int32_t(std::lround(f * 100.0f)));
+        h ^= u + 0x7F4A7C15u + (h << 6) + (h >> 2);
+        h *= 0x85EBCA6Bu;
+        h ^= h >> 13;
+    }
+    return h;
+}
+float hash01(uint32_t h) { return float(h >> 8) * (1.0f / 16777216.0f); }
+
+// The layout stream (fences, porch sides, roof colours, which yards get trees...)
+// was tuned against Street View while each tree and bush still drew its geometry
+// from it. The instanced versions burn exactly the draws the old geometry made so
+// every later random choice in the map stays where it was.
+void burnOakDraws(Rng& rng) {
+    for (int i = 0; i < 5; ++i) {
+        for (int k = 0; k < 4 + 4 * 4; ++k) rng.range(0.0f, 1.0f);   // limb shape + moss strands
+        if (rng.chance(0.35f)) rng.irange(0, 2);                     // Mardi Gras beads colour
+    }
+    for (int i = 0; i < 10 * 5; ++i) rng.range(0.0f, 1.0f);         // canopy clumps
+}
+void burnDraws(Rng& rng, int n) { for (int i = 0; i < n; ++i) rng.range(0.0f, 1.0f); }
+
 bool circleRect(const glm::vec2& c, float r, const glm::vec2& mn, const glm::vec2& mx) {
     glm::vec2 q = glm::clamp(c, mn, mx);
     glm::vec2 d = c - q;
@@ -150,9 +177,16 @@ bool alongZ(Street s) { return s != Street::SpanishTownRdSouth && s != Street::N
 // Helpers
 // ============================================================================
 void World::collider(const glm::vec3& mn, const glm::vec3& mx, const glm::vec3& color, uint32_t flags) {
+    if (buildingProto_) return;
     boxes_.push_back({glm::min(mn, mx), glm::max(mn, mx), color, flags});
 }
-void World::visual(const glm::vec3& mn, const glm::vec3& mx, const glm::vec4& color, int mat) { mesh_.aabb(mn, mx, color, mat); }
+void World::visual(const glm::vec3& mn, const glm::vec3& mx, const glm::vec4& color, int mat) {
+    if (collidersOnly_) return;
+    if (buildingProto_ || !instanceable(mat)) { mesh_.aabb(mn, mx, color, mat); return; }
+    glm::vec3 lo = glm::min(mn, mx), hi = glm::max(mn, mx), size = glm::max(hi - lo, glm::vec3(1e-4f));
+    glm::mat4 m = glm::scale(glm::translate(glm::mat4(1.0f), (lo + hi) * 0.5f), size);
+    addInstance(boxProto(mat), m, glm::vec4(glm::vec3(color), 1.0f), std::max({size.x, size.y, size.z}) < 1.2f);
+}
 void World::solid(const glm::vec3& mn, const glm::vec3& mx, const glm::vec4& color, int mat, uint32_t flags) {
     visual(mn, mx, color, mat);
     collider(mn, mx, glm::vec3(color), flags);
@@ -182,7 +216,68 @@ void World::slab(float x0, float x1, float z0, float z1, const glm::vec4& c, int
     solid({std::min(x0, x1), 0.0f, std::min(z0, z1)}, {std::max(x0, x1), kCurbTop, std::max(z0, z1)}, c, mat);
 }
 void World::zone(const glm::vec3& mn, const glm::vec3& mx, ZoneType t, const glm::vec3& color) {
+    if (buildingProto_ || collidersOnly_) return;
     zones_.push_back({glm::min(mn, mx), glm::max(mn, mx), t, color});
+}
+
+// Small sign lettering is only drawn near the camera.
+void World::detailText(const glm::vec3& origin, const glm::vec3& right, const glm::vec3& down, float px,
+                       const std::string& str, const glm::vec4& color, int mat) {
+    mesh_.layer = 1;
+    drawText(mesh_, origin, right, down, px, str, color, mat);
+    mesh_.layer = 0;
+}
+
+void World::beam(const glm::vec3& a, const glm::vec3& b, float t, const glm::vec4& color, int mat) {
+    if (collidersOnly_) return;
+    if (buildingProto_ || !instanceable(mat)) { mesh_.beam(a, b, t, color, mat); return; }
+    float len;
+    glm::mat4 m = frameAlong(a, b, &len);
+    if (len < 1e-5f) return;
+    m = glm::scale(glm::translate(m, glm::vec3(0, len * 0.5f, 0)), glm::vec3(t, len, t));
+    addInstance(boxProto(mat), m, glm::vec4(glm::vec3(color), 1.0f), std::max(t, len) < 1.2f);
+}
+
+// Materials whose procedural pattern comes from world position (or none at all), so a
+// stretched unit cube looks identical to a real box.
+bool World::instanceable(int mat) {
+    switch (mat) {
+    case MAT_FLAT: case MAT_GRASS: case MAT_ASPHALT: case MAT_CONCRETE: case MAT_LEAVES:
+    case MAT_UNLIT: case MAT_GLASS: case MAT_PAINT: case MAT_DIRT: case MAT_METAL: return true;
+    default: return false;
+    }
+}
+
+int World::boxProto(int mat) {
+    if (boxProtos_[mat] < 0)
+        boxProtos_[mat] = makeProto([&] { mesh_.box(glm::mat4(1.0f), glm::vec3(0.5f), glm::vec4(1.0f), mat); });
+    return boxProtos_[mat];
+}
+
+void World::addInstance(int proto, const glm::mat4& model, const glm::vec4& tint, bool detail) {
+    if (collidersOnly_) return;
+    instances_.push_back({proto, model, tint, detail});
+}
+
+int World::makeProto(const std::function<void()>& build) {
+    MeshBuilder saved;
+    std::swap(saved, mesh_);
+    const bool was = buildingProto_;
+    buildingProto_ = true;
+    build();
+    buildingProto_ = was;
+    protoMeshes_.push_back(std::move(mesh_));
+    mesh_ = std::move(saved);
+    return int(protoMeshes_.size()) - 1;
+}
+
+void World::collidersOnly(const std::function<void()>& build) {
+    MeshBuilder saved;
+    std::swap(saved, mesh_);
+    collidersOnly_ = true;
+    build();
+    collidersOnly_ = false;
+    mesh_ = std::move(saved);   // anything emitted was scratch
 }
 
 // A raised city block between curb lines x0..x1 / z0..z1. Each edge gets an
@@ -223,6 +318,16 @@ void World::build() {
     boxes_.clear();
     zones_.clear();
     doors_.clear();
+    dogs_.clear();
+    protoMeshes_.clear();
+    instances_.clear();
+    std::fill(std::begin(boxProtos_), std::end(boxProtos_), -1);
+    oakProtos_.clear();
+    crapeProtos_.clear();
+    bushProtos_[0].clear();
+    bushProtos_[1].clear();
+    flamingoProto_ = -1;
+    std::fill(std::begin(carProtos_), std::end(carProtos_), -1);
     Rng rng(1805); // fixed seed: props and colour details are identical every run
 
     buildGround();
@@ -245,6 +350,58 @@ void World::build() {
     addDogs(rng);
     buildBoundaries();
     buildCapitol();
+    finalizeScene();
+}
+
+// Build the spatial grids for queries and the GPU scene (chunks, indices, instances).
+void World::finalizeScene() {
+    buildGrid(boxGrid_, boxes_);
+    buildGrid(zoneGrid_, zones_);
+    boxStamp_.assign(boxes_.size(), 0);
+    zoneStamp_.assign(zones_.size(), 0);
+    stamp_ = 0;
+    scene_ = buildStaticScene(mesh_, protoMeshes_, instances_, 32.0f);
+    mesh_ = MeshBuilder();          // the CPU copy is no longer needed
+    protoMeshes_.clear();
+    instances_.clear();
+}
+
+template <class Item> void World::buildGrid(Grid& g, const std::vector<Item>& items) {
+    glm::vec2 lo(1e30f), hi(-1e30f);
+    for (const Item& it : items) {
+        lo = glm::min(lo, glm::vec2(it.mn.x, it.mn.z));
+        hi = glm::max(hi, glm::vec2(it.mx.x, it.mx.z));
+    }
+    if (items.empty()) { lo = hi = glm::vec2(0.0f); }
+    // Huge boxes (ground beyond the map, invisible walls) would make the grid enormous;
+    // clamp its extent and let edge cells catch everything outside.
+    lo = glm::max(lo, glm::vec2(-300.0f, -300.0f));
+    hi = glm::min(hi, glm::vec2(400.0f, kBlockLength + 300.0f));
+    g.origin = lo;
+    g.nx = std::max(1, int(std::ceil((hi.x - lo.x) / kGridCell)));
+    g.nz = std::max(1, int(std::ceil((hi.y - lo.y) / kGridCell)));
+    g.cells.assign(size_t(g.nx * g.nz), {});
+    for (uint32_t i = 0; i < items.size(); ++i) {
+        const Item& it = items[i];
+        int x0 = std::clamp(int((it.mn.x - g.origin.x) / kGridCell), 0, g.nx - 1), x1 = std::clamp(int((it.mx.x - g.origin.x) / kGridCell), 0, g.nx - 1);
+        int z0 = std::clamp(int((it.mn.z - g.origin.y) / kGridCell), 0, g.nz - 1), z1 = std::clamp(int((it.mx.z - g.origin.y) / kGridCell), 0, g.nz - 1);
+        for (int z = z0; z <= z1; ++z)
+            for (int x = x0; x <= x1; ++x) g.cells[size_t(z * g.nx + x)].push_back(i);
+    }
+}
+
+template <class F> void World::forEachIn(const Grid& g, std::vector<uint32_t>& stamps, glm::vec2 mn, glm::vec2 mx, F f) const {
+    if (g.cells.empty()) return;
+    if (++stamp_ == 0) { std::fill(boxStamp_.begin(), boxStamp_.end(), 0u); std::fill(zoneStamp_.begin(), zoneStamp_.end(), 0u); stamp_ = 1; }
+    int x0 = std::clamp(int(std::floor((mn.x - g.origin.x) / kGridCell)), 0, g.nx - 1), x1 = std::clamp(int(std::floor((mx.x - g.origin.x) / kGridCell)), 0, g.nx - 1);
+    int z0 = std::clamp(int(std::floor((mn.y - g.origin.y) / kGridCell)), 0, g.nz - 1), z1 = std::clamp(int(std::floor((mx.y - g.origin.y) / kGridCell)), 0, g.nz - 1);
+    for (int z = z0; z <= z1; ++z)
+        for (int x = x0; x <= x1; ++x)
+            for (uint32_t i : g.cells[size_t(z * g.nx + x)]) {
+                if (stamps[i] == stamp_) continue;   // already visited via another cell
+                stamps[i] = stamp_;
+                f(i);
+            }
 }
 
 // ============================================================================
@@ -756,7 +913,7 @@ void World::buildPorchProps(const Lot& lot, float pa0, float FH, float b, Rng& r
     if (rng.chance(0.4f)) {   // Hanging fern
         glm::vec3 c = lot.p(pa0 + 0.3f, FH + 2.0f, b - 0.8f);
         mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), c), {0.3f, 0.22f, 0.3f}, hexColor(0x4E8A3A), MAT_LEAVES, 8, 5);
-        mesh_.beam(c + glm::vec3(0, 0.2f, 0), c + glm::vec3(0, 0.55f, 0), 0.01f, hexColor(0x333333), MAT_FLAT);
+        beam(c + glm::vec3(0, 0.2f, 0), c + glm::vec3(0, 0.55f, 0), 0.01f, hexColor(0x333333), MAT_FLAT);
     }
 }
 
@@ -1008,28 +1165,46 @@ void World::buildFence(glm::vec3 a, glm::vec3 b, float h, int style, const glm::
 // ============================================================================
 // Vegetation
 // ============================================================================
+// Live oak: colliders and stealth zones are per tree; the geometry is one of four
+// shared variants, instanced with a random yaw and a horizontal scale.
 void World::buildLiveOak(const glm::vec3& base, float s, Rng& rng) {
     const float H = 2.6f;          // height of the crotch platform the cat can sit in
     const float tr = 0.3f * s;
-    mesh_.cylinder(glm::translate(glm::mat4(1.0f), base), 0.45f * s, tr, H, kBark, MAT_DIRT, 8);
     collider(base + glm::vec3(-tr, 0.0f, -tr), base + glm::vec3(tr, H - 0.18f, tr), glm::vec3(kBark), COL_SOLID | COL_CLIMBABLE);
-    mesh_.cylinder(glm::translate(glm::mat4(1.0f), base + glm::vec3(0, H - 0.2f, 0)), 0.78f, 0.62f, 0.2f, kBark, MAT_DIRT, 8);
     collider(base + glm::vec3(-0.75f, H - 0.18f, -0.75f), base + glm::vec3(0.75f, H, 0.75f), glm::vec3(kBark), COL_SOLID);
+    zone(base + glm::vec3(-4.0f * s, 0.0f, -4.0f * s), base + glm::vec3(4.0f * s, H - 0.2f, 4.0f * s), ZoneType::Shade, glm::vec3(kLeaf));
+    zone(base + glm::vec3(-1.0f, H - 0.1f, -1.0f), base + glm::vec3(1.0f, H + 1.6f, 1.0f), ZoneType::Bush, glm::vec3(kLeaf));
+    if (oakProtos_.empty())
+        for (uint32_t v = 0; v < 4; ++v) {
+            Rng vr(7000 + v);
+            oakProtos_.push_back(makeProto([&] { buildOakGeometry(vr); }));
+        }
+    burnOakDraws(rng);
+    const uint32_t h = posHash(base, 1);
+    const size_t v = size_t(h % oakProtos_.size());
+    glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), base), hash01(h) * 2.0f * PI, UP);
+    addInstance(oakProtos_[v], glm::scale(m, glm::vec3(s, 1.0f, s)), glm::vec4(0.0f), false);   // crotch stays at H
+}
 
+void World::buildOakGeometry(Rng& rng) {
+    const glm::vec3 base(0.0f);
+    const float H = 2.6f;
+    mesh_.cylinder(glm::mat4(1.0f), 0.45f, 0.3f, H, kBark, MAT_DIRT, 8);
+    mesh_.cylinder(glm::translate(glm::mat4(1.0f), glm::vec3(0, H - 0.2f, 0)), 0.78f, 0.62f, 0.2f, kBark, MAT_DIRT, 8);
     const int limbs = 5;
     for (int i = 0; i < limbs; ++i) {
         float ang = 2.0f * PI * float(i) / float(limbs) + rng.range(-0.3f, 0.3f);
-        float reach = rng.range(3.0f, 4.8f) * s;
+        float reach = rng.range(3.0f, 4.8f);
         glm::vec3 dir(std::cos(ang), 0.0f, std::sin(ang));
         glm::vec3 a0 = base + glm::vec3(0, H - 0.1f, 0);
         glm::vec3 mid = base + dir * (reach * 0.5f) + glm::vec3(0, H + rng.range(0.5f, 1.1f), 0);
         glm::vec3 tip = base + dir * reach + glm::vec3(0, H + rng.range(1.5f, 2.6f), 0);
-        mesh_.limb(a0, mid, 0.26f * s, 0.18f * s, kBark, MAT_DIRT, 6);
-        mesh_.limb(mid, tip, 0.18f * s, 0.07f * s, kBark, MAT_DIRT, 6);
+        mesh_.limb(a0, mid, 0.26f, 0.18f, kBark, MAT_DIRT, 6);
+        mesh_.limb(mid, tip, 0.18f, 0.07f, kBark, MAT_DIRT, 6);
         for (int k = 0; k < 4; ++k) {   // Spanish moss
             glm::vec3 p = glm::mix(mid, tip, rng.range(0.0f, 1.0f));
             float l = rng.range(0.5f, 1.3f);
-            mesh_.beam(p, p - glm::vec3(rng.range(-0.1f, 0.1f), l, rng.range(-0.1f, 0.1f)), 0.07f, kMoss, MAT_LEAVES);
+            beam(p, p - glm::vec3(rng.range(-0.1f, 0.1f), l, rng.range(-0.1f, 0.1f)), 0.07f, kMoss, MAT_LEAVES);
         }
         if (rng.chance(0.35f)) {   // Mardi Gras beads caught in the branches
             const uint32_t cols[3] = {0x6A2C9A, 0x1E9A44, 0xE6B422};
@@ -1039,57 +1214,85 @@ void World::buildLiveOak(const glm::vec3& base, float s, Rng& rng) {
             for (int k = 1; k <= 10; ++k) {
                 float t = float(k) / 10.0f;
                 glm::vec3 p = glm::mix(p0, p1, t) - glm::vec3(0, 0.7f * 4.0f * t * (1.0f - t), 0);
-                mesh_.beam(prev, p, 0.03f, col, MAT_PAINT);
+                beam(prev, p, 0.03f, col, MAT_PAINT);
                 prev = p;
             }
         }
     }
     for (int i = 0; i < 10; ++i) {
-        glm::vec3 c = base + glm::vec3(rng.range(-3.8f, 3.8f) * s, H + rng.range(1.9f, 3.6f) * s, rng.range(-3.8f, 3.8f) * s);
-        float r = rng.range(1.6f, 2.4f) * s;
+        glm::vec3 c = base + glm::vec3(rng.range(-3.8f, 3.8f), H + rng.range(1.9f, 3.6f), rng.range(-3.8f, 3.8f));
+        float r = rng.range(1.6f, 2.4f);
         mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), c), {r, r * 0.6f, r}, jitter(kLeaf, rng, 0.15f), MAT_LEAVES, 9, 6);
     }
-    zone(base + glm::vec3(-4.0f * s, 0.0f, -4.0f * s), base + glm::vec3(4.0f * s, H - 0.2f, 4.0f * s), ZoneType::Shade, glm::vec3(kLeaf));
-    zone(base + glm::vec3(-1.0f, H - 0.1f, -1.0f), base + glm::vec3(1.0f, H + 1.6f, 1.0f), ZoneType::Bush, glm::vec3(kLeaf));
 }
 
+// Crape myrtle: three shape variants; blooms are white in the prototype and tinted per tree.
 void World::buildCrapeMyrtle(const glm::vec3& base, Rng& rng) {
     const uint32_t blooms[] = {0xE07AAE, 0xB07AD0, 0xF2EEF0, 0xD9485F};
     glm::vec4 bloom = hexColor(blooms[rng.irange(0, 3)]);
-    glm::vec4 bark = hexColor(0x9C8470);
+    collider(base + glm::vec3(-0.25f, 0, -0.25f), base + glm::vec3(0.25f, 2.0f, 0.25f), glm::vec3(0.61f, 0.52f, 0.44f), COL_SOLID);
+    zone(base + glm::vec3(-1.6f, 0, -1.6f), base + glm::vec3(1.6f, 2.2f, 1.6f), ZoneType::Shade, glm::vec3(bloom));
+    if (crapeProtos_.empty())
+        for (uint32_t v = 0; v < 3; ++v) {
+            Rng vr(7100 + v);
+            crapeProtos_.push_back(makeProto([&] { buildCrapeGeometry(vr); }));
+        }
+    burnDraws(rng, 3 + 5 * 5);   // stems + bloom clumps
+    const uint32_t h = posHash(base, 2);
+    glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), base), hash01(h) * 2.0f * PI, UP);
+    addInstance(crapeProtos_[h % crapeProtos_.size()], m, glm::vec4(glm::vec3(bloom), 1.0f), false);
+}
+
+void World::buildCrapeGeometry(Rng& rng) {
+    const glm::vec4 bark = hexColor(0x9C8470), white(1.0f);
     for (int i = 0; i < 3; ++i) {
         float ang = float(i) * 2.1f + rng.range(0.0f, 0.5f);
         glm::vec3 d(std::cos(ang), 0, std::sin(ang));
-        mesh_.limb(base + d * 0.08f, base + d * 0.6f + glm::vec3(0, 2.3f, 0), 0.06f, 0.035f, bark, MAT_FLAT, 5);
+        mesh_.limb(d * 0.08f, d * 0.6f + glm::vec3(0, 2.3f, 0), 0.06f, 0.035f, bark, MAT_FLAT, 5);
     }
     for (int i = 0; i < 5; ++i) {
-        glm::vec3 c = base + glm::vec3(rng.range(-0.8f, 0.8f), rng.range(2.4f, 3.3f), rng.range(-0.8f, 0.8f));
+        glm::vec3 c(rng.range(-0.8f, 0.8f), rng.range(2.4f, 3.3f), rng.range(-0.8f, 0.8f));
         float r = rng.range(0.8f, 1.1f);
-        mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), c), {r, r * 0.75f, r}, jitter(bloom, rng, 0.1f), MAT_LEAVES, 8, 6);
+        mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), c), {r, r * 0.75f, r}, white, MAT_LEAVES, 8, 6);
     }
-    collider(base + glm::vec3(-0.25f, 0, -0.25f), base + glm::vec3(0.25f, 2.0f, 0.25f), glm::vec3(bark), COL_SOLID);
-    zone(base + glm::vec3(-1.6f, 0, -1.6f), base + glm::vec3(1.6f, 2.2f, 1.6f), ZoneType::Shade, glm::vec3(bloom));
 }
 
+// Bushes: unit-radius variants (azalea flowers white, tinted per bush), scaled to size.
 void World::buildBush(const glm::vec3& base, float r, bool azalea, Rng& rng) {
     glm::vec4 green = azalea ? hexColor(0x3F6B35) : hexColor(0x355E2E);
-    for (int i = 0; i < 4; ++i) {
-        glm::vec3 c = base + glm::vec3(rng.range(-0.45f, 0.45f) * r, r * rng.range(0.55f, 0.8f), rng.range(-0.45f, 0.45f) * r);
-        glm::vec3 rad(r * rng.range(0.6f, 0.85f), r * rng.range(0.5f, 0.7f), r * rng.range(0.6f, 0.85f));
-        mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), c), rad, jitter(green, rng, 0.12f), MAT_LEAVES, 8, 5);
-    }
+    // Bushes are NOT solid: the cat pushes into them and becomes very hard to see.
+    zone(base - glm::vec3(r * 1.05f, 0.0f, r * 1.05f), base + glm::vec3(r * 1.05f, r * 1.45f, r * 1.05f), ZoneType::Bush, glm::vec3(green));
+    std::vector<int>& protos = bushProtos_[azalea ? 1 : 0];
+    if (protos.empty())
+        for (uint32_t v = 0; v < 3; ++v) {
+            Rng vr(7200 + v + (azalea ? 10u : 0u));
+            protos.push_back(makeProto([&] { buildBushGeometry(azalea, vr); }));
+        }
+    burnDraws(rng, 4 * 7);   // leaf clumps
+    glm::vec4 fc(0.0f);
     if (azalea) {
         const uint32_t cols[] = {0xF06AA8, 0xF7F0F4, 0xD13D8C};
-        glm::vec4 fc = hexColor(cols[rng.irange(0, 2)]);
+        fc = hexColor(cols[rng.irange(0, 2)]);
+        burnDraws(rng, 12 * 2);   // flower positions
+    }
+    const uint32_t h = posHash(base, 3);
+    glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), base), hash01(h) * 2.0f * PI, UP);
+    addInstance(protos[h % protos.size()], glm::scale(m, glm::vec3(r)), azalea ? glm::vec4(glm::vec3(fc), 1.0f) : glm::vec4(0.0f), false);
+}
+
+void World::buildBushGeometry(bool azalea, Rng& rng) {
+    const glm::vec4 green = azalea ? hexColor(0x3F6B35) : hexColor(0x355E2E);
+    for (int i = 0; i < 4; ++i) {
+        glm::vec3 c(rng.range(-0.45f, 0.45f), rng.range(0.55f, 0.8f), rng.range(-0.45f, 0.45f));
+        glm::vec3 rad(rng.range(0.6f, 0.85f), rng.range(0.5f, 0.7f), rng.range(0.6f, 0.85f));
+        mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), c), rad, jitter(green, rng, 0.12f), MAT_LEAVES, 8, 5);
+    }
+    if (azalea)
         for (int i = 0; i < 12; ++i) {
             float th = rng.range(0.0f, 2.0f * PI), ph = rng.range(0.2f, 1.3f);
             glm::vec3 d(std::sin(ph) * std::cos(th), std::cos(ph), std::sin(ph) * std::sin(th));
-            glm::vec3 c = base + glm::vec3(0, r * 0.6f, 0) + d * (r * 0.78f);
-            mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), c), glm::vec3(0.08f), fc, MAT_FLAT, 5, 3);
+            mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), glm::vec3(0, 0.6f, 0) + d * 0.78f), glm::vec3(0.14f), glm::vec4(1.0f), MAT_FLAT, 5, 3);
         }
-    }
-    // Bushes are NOT solid: the cat pushes into them and becomes very hard to see.
-    zone(base - glm::vec3(r * 1.05f, 0.0f, r * 1.05f), base + glm::vec3(r * 1.05f, r * 1.45f, r * 1.05f), ZoneType::Bush, glm::vec3(green));
 }
 
 void World::buildTallGrass(float x0, float z0, float x1, float z1, float baseY, float density, Rng& rng) {
@@ -1097,6 +1300,7 @@ void World::buildTallGrass(float x0, float z0, float x1, float z1, float baseY, 
     if (z0 > z1) std::swap(z0, z1);
     int n = int((x1 - x0) * (z1 - z0) * density);
     glm::vec4 g = hexColor(0x6E8F3A), straw = hexColor(0xB3A35A);
+    mesh_.layer = 1;   // blades are only drawn near the camera; the zone still hides the cat at any distance
     for (int i = 0; i < n; ++i) {
         float x = rng.range(x0, x1), z = rng.range(z0, z1);
         float h = rng.range(0.35f, 0.7f), ang = rng.range(0.0f, 2.0f * PI), bw = rng.range(0.025f, 0.05f);
@@ -1110,13 +1314,22 @@ void World::buildTallGrass(float x0, float z0, float x1, float z1, float baseY, 
         mesh_.vertex(p1, nrm, c, {1, 0}, MAT_BLADE);
         mesh_.vertex(tip, nrm, c, {0.5f, 1}, MAT_BLADE);
     }
+    mesh_.layer = 0;
     zone({x0, baseY, z0}, {x1, baseY + 0.55f, z1}, ZoneType::TallGrass, glm::vec3(0.55f, 0.6f, 0.3f));
 }
 
 // ============================================================================
 // Parked cars: the cat must crouch (Ctrl/C) to fit under them (0.22 m clearance).
 // ============================================================================
+// Cars: one prototype per body type with white paint, tinted per car; colliders per car.
 void World::buildCar(const glm::vec3& c, bool facingSouth, const glm::vec4& color, int type) {
+    if (carProtos_[type] < 0) carProtos_[type] = makeProto([&] { buildCarGeometry(glm::vec3(0.0f), false, glm::vec4(1.0f), type); });
+    collidersOnly([&] { buildCarGeometry(c, facingSouth, color, type); });
+    glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), c), facingSouth ? PI : 0.0f, UP);
+    addInstance(carProtos_[type], m, glm::vec4(glm::vec3(color), 1.0f), false);
+}
+
+void World::buildCarGeometry(const glm::vec3& c, bool facingSouth, const glm::vec4& color, int type) {
     const float Lc = type == 1 ? 5.0f : (type == 2 ? 4.4f : 4.6f), Wc = 1.8f;
     const float y0 = c.y, bot = y0 + 0.22f, top = y0 + (type == 1 ? 0.95f : 0.85f);
     const float dir = facingSouth ? 1.0f : -1.0f;
@@ -1228,7 +1441,7 @@ void World::buildUtilityPoles() {
                 for (int s = 1; s <= 10; ++s) {
                     float t = float(s) / 10.0f;
                     glm::vec3 p = glm::mix(prevEnds[k], ends[k], t) - glm::vec3(0, 0.8f * 4.0f * t * (1.0f - t), 0);
-                    mesh_.beam(prev, p, 0.025f, wire, MAT_FLAT);
+                    beam(prev, p, 0.025f, wire, MAT_FLAT);
                     prev = p;
                 }
             }
@@ -1253,6 +1466,14 @@ void World::buildUtilityPoles() {
 // Props
 // ============================================================================
 void World::buildFlamingo(const glm::vec3& base, float yaw, float s) {
+    if (flamingoProto_ < 0) flamingoProto_ = makeProto([&] { buildFlamingoGeometry(); });
+    glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), base), yaw, UP);
+    addInstance(flamingoProto_, glm::scale(m, glm::vec3(s)), glm::vec4(0.0f), true);
+}
+
+void World::buildFlamingoGeometry() {
+    const glm::vec3 base(0.0f);
+    const float yaw = 0.0f, s = 1.0f;
     glm::mat4 R = glm::rotate(glm::translate(glm::mat4(1.0f), base), yaw, UP);
     auto P = [&](float x, float y, float z) { return glm::vec3(R * glm::vec4(glm::vec3(x, y, z) * s, 1.0f)); };
     auto M = [&](float x, float y, float z) { return glm::translate(R, glm::vec3(x, y, z) * s); };
@@ -1292,7 +1513,7 @@ void World::buildSign(const glm::vec3& center, const glm::vec3& normal, float w,
         float px = std::min(lineH * 0.8f / 7.0f, w * 0.92f / (6.0f * float(lines[i].size())));
         float tw = textWidth(lines[i], px) - px;
         glm::vec3 origin = center + n * 0.035f - right * (tw * 0.5f) + UP * (h * 0.5f - lineH * float(i) - (lineH - 7.0f * px) * 0.5f);
-        drawText(mesh_, origin, right, -UP, px, lines[i], ink, MAT_FLAT);
+        detailText( origin, right, -UP, px, lines[i], ink, MAT_FLAT);
     }
 }
 
@@ -1311,7 +1532,7 @@ void World::buildCornerSign(const glm::vec3& base, const glm::vec3& facing, cons
         m = glm::rotate(frameAlong(c, c + f * 0.03f, nullptr), PI / 8.0f, UP);
         mesh_.cylinder(m, 0.37f, 0.37f, 0.012f, hexColor(0xC0161C), MAT_FLAT, 8);
         float px = 0.022f, tw = textWidth("STOP", px) - px;
-        drawText(mesh_, c + f * 0.045f - right * (tw * 0.5f) + UP * (3.5f * px), right, -UP, px, "STOP", white, MAT_UNLIT);
+        detailText( c + f * 0.045f - right * (tw * 0.5f) + UP * (3.5f * px), right, -UP, px, "STOP", white, MAT_UNLIT);
     }
     if (glm::length(oneWay) > 0.5f) {   // ONE WAY: white panel, black field, white arrow; readable from both sides
         glm::vec3 d = glm::normalize(oneWay);
@@ -1325,10 +1546,10 @@ void World::buildCornerSign(const glm::vec3& base, const glm::vec3& facing, cons
             glm::vec3 fh = glm::abs(d) * 0.42f + UP * 0.13f + glm::abs(n2) * 0.002f;
             visual(o - fh, o + fh, black, MAT_FLAT);
             glm::vec3 o2 = o + n2 * 0.006f;
-            mesh_.beam(o2 - d * 0.36f - UP * 0.04f, o2 + d * 0.22f - UP * 0.04f, 0.05f, white, MAT_UNLIT);
+            beam(o2 - d * 0.36f - UP * 0.04f, o2 + d * 0.22f - UP * 0.04f, 0.05f, white, MAT_UNLIT);
             mesh_.triangle(o2 + d * 0.36f - UP * 0.04f, o2 + d * 0.2f + UP * 0.05f, o2 + d * 0.2f - UP * 0.13f, white, MAT_UNLIT);
             float px = 0.011f, tw = textWidth("ONE WAY", px) - px;
-            drawText(mesh_, o2 - r2 * (tw * 0.5f) + UP * 0.12f, r2, -UP, px, "ONE WAY", white, MAT_UNLIT);
+            detailText( o2 - r2 * (tw * 0.5f) + UP * 0.12f, r2, -UP, px, "ONE WAY", white, MAT_UNLIT);
         }
     }
     auto blade = [&](const glm::vec3& along, float y, const std::string& name, bool sub) {
@@ -1341,10 +1562,10 @@ void World::buildCornerSign(const glm::vec3& base, const glm::vec3& facing, cons
         for (float sgn : {1.0f, -1.0f}) {
             glm::vec3 n2 = nrm * sgn, r2 = glm::cross(-n2, UP);
             glm::vec3 o = cc + n2 * 0.014f;
-            drawText(mesh_, o - r2 * (w * 0.5f) + UP * (sub ? 0.075f : 3.5f * p), r2, -UP, p, name, white, MAT_UNLIT);
+            detailText( o - r2 * (w * 0.5f) + UP * (sub ? 0.075f : 3.5f * p), r2, -UP, p, name, white, MAT_UNLIT);
             if (sub) {   // the little "SPANISH TOWN" under the name, as on the real signs
                 float sp = 0.0065f, sw = textWidth("SPANISH TOWN", sp) - sp;
-                drawText(mesh_, o - r2 * (sw * 0.5f) - UP * 0.035f, r2, -UP, sp, "SPANISH TOWN", white, MAT_UNLIT);
+                detailText( o - r2 * (sw * 0.5f) - UP * 0.035f, r2, -UP, sp, "SPANISH TOWN", white, MAT_UNLIT);
             }
         }
     };
@@ -1466,16 +1687,16 @@ void World::buildCapitol() {
 void World::resolveCircle(glm::vec2& p, float r, float yMin, float yMax, std::vector<Contact>* contacts) const {
     for (int iter = 0; iter < 3; ++iter) {
         bool any = false;
-        for (int i = 0; i < int(boxes_.size()); ++i) {
-            const Box& b = boxes_[size_t(i)];
-            if (!(b.flags & COL_SOLID)) continue;
-            if (b.mx.y <= yMin || b.mn.y >= yMax) continue;
+        forEachIn(boxGrid_, boxStamp_, p - glm::vec2(r + 0.05f), p + glm::vec2(r + 0.05f), [&](uint32_t i) {
+            const Box& b = boxes_[i];
+            if (!(b.flags & COL_SOLID)) return;
+            if (b.mx.y <= yMin || b.mn.y >= yMax) return;
             glm::vec2 mn(b.mn.x, b.mn.z), mx(b.mx.x, b.mx.z);
-            if (p.x < mn.x - r || p.x > mx.x + r || p.y < mn.y - r || p.y > mx.y + r) continue;
+            if (p.x < mn.x - r || p.x > mx.x + r || p.y < mn.y - r || p.y > mx.y + r) return;
             glm::vec2 q = glm::clamp(p, mn, mx);
             glm::vec2 d = p - q;
             float d2 = glm::dot(d, d);
-            if (d2 >= r * r) continue;
+            if (d2 >= r * r) return;
             glm::vec2 n;
             if (d2 > 1e-10f) {
                 n = d / std::sqrt(d2);
@@ -1492,10 +1713,10 @@ void World::resolveCircle(glm::vec2& p, float r, float yMin, float yMax, std::ve
             any = true;
             if (contacts) {
                 bool dup = false;
-                for (const Contact& c : *contacts) dup |= (c.box == i);
-                if (!dup) contacts->push_back({n, q, i});
+                for (const Contact& c : *contacts) dup |= (c.box == int(i));
+                if (!dup) contacts->push_back({n, q, int(i)});
             }
-        }
+        });
         if (!any) break;
     }
 }
@@ -1503,30 +1724,34 @@ void World::resolveCircle(glm::vec2& p, float r, float yMin, float yMax, std::ve
 float World::supportHeight(const glm::vec2& p, float r, float maxTop, glm::vec3* color) const {
     float best = 0.0f;
     glm::vec3 col = glm::vec3(kAsphalt);
-    for (const Box& b : boxes_) {
-        if (!(b.flags & COL_SOLID) || b.mx.y > maxTop || b.mx.y <= best) continue;
+    forEachIn(boxGrid_, boxStamp_, p - glm::vec2(r), p + glm::vec2(r), [&](uint32_t i) {
+        const Box& b = boxes_[i];
+        if (!(b.flags & COL_SOLID) || b.mx.y > maxTop || b.mx.y <= best) return;
         if (circleRect(p, r, {b.mn.x, b.mn.z}, {b.mx.x, b.mx.z})) { best = b.mx.y; col = b.color; }
-    }
+    });
     if (color) *color = col;
     return best;
 }
 
 float World::ceilingAbove(const glm::vec2& p, float r, float fromY, float toY) const {
     float best = toY;
-    for (const Box& b : boxes_) {
-        if (!(b.flags & COL_SOLID) || b.mn.y < fromY - 0.001f || b.mn.y >= best) continue;
+    forEachIn(boxGrid_, boxStamp_, p - glm::vec2(r), p + glm::vec2(r), [&](uint32_t i) {
+        const Box& b = boxes_[i];
+        if (!(b.flags & COL_SOLID) || b.mn.y < fromY - 0.001f || b.mn.y >= best) return;
         if (circleRect(p, r, {b.mn.x, b.mn.z}, {b.mx.x, b.mx.z})) best = b.mn.y;
-    }
+    });
     return best;
 }
 
 bool World::pointInSolid(const glm::vec3& p, float r) const {
-    for (const Box& b : boxes_) {
-        if (!(b.flags & COL_SOLID)) continue;
+    bool hit = false;
+    forEachIn(boxGrid_, boxStamp_, glm::vec2(p.x, p.z) - glm::vec2(r), glm::vec2(p.x, p.z) + glm::vec2(r), [&](uint32_t i) {
+        const Box& b = boxes_[i];
+        if (hit || !(b.flags & COL_SOLID)) return;
         if (p.x > b.mn.x - r && p.x < b.mx.x + r && p.y > b.mn.y - r && p.y < b.mx.y + r && p.z > b.mn.z - r && p.z < b.mx.z + r)
-            return true;
-    }
-    return false;
+            hit = true;
+    });
+    return hit;
 }
 
 bool World::raycast(const glm::vec3& o, const glm::vec3& dir, float maxDist, float& tHit, uint32_t ignore) const {
@@ -1534,45 +1759,53 @@ bool World::raycast(const glm::vec3& o, const glm::vec3& dir, float maxDist, flo
     bool hit = false;
     glm::vec3 inv(1.0f / (std::fabs(dir.x) > 1e-8f ? dir.x : 1e-8f), 1.0f / (std::fabs(dir.y) > 1e-8f ? dir.y : 1e-8f),
                   1.0f / (std::fabs(dir.z) > 1e-8f ? dir.z : 1e-8f));
-    for (const Box& b : boxes_) {
-        if (!(b.flags & COL_SOLID) || (b.flags & ignore)) continue;
+    const glm::vec3 e = o + dir * maxDist;
+    forEachIn(boxGrid_, boxStamp_, glm::min(glm::vec2(o.x, o.z), glm::vec2(e.x, e.z)), glm::max(glm::vec2(o.x, o.z), glm::vec2(e.x, e.z)),
+              [&](uint32_t i) {
+        const Box& b = boxes_[i];
+        if (!(b.flags & COL_SOLID) || (b.flags & ignore)) return;
         glm::vec3 t0 = (b.mn - o) * inv, t1 = (b.mx - o) * inv;
         glm::vec3 tmin = glm::min(t0, t1), tmax = glm::max(t0, t1);
         float tn = std::max({tmin.x, tmin.y, tmin.z}), tf = std::min({tmax.x, tmax.y, tmax.z});
-        if (tn > tf || tf < 0.0f || tn < 0.0f) continue;
+        if (tn > tf || tf < 0.0f || tn < 0.0f) return;
         if (tn < best) { best = tn; hit = true; }
-    }
+    });
     tHit = best;
     return hit;
 }
 
 bool World::inZone(const glm::vec3& p, ZoneType t, glm::vec3* color) const {
-    for (const Zone& z : zones_) {
-        if (z.type != t) continue;
+    bool found = false;
+    forEachIn(zoneGrid_, zoneStamp_, glm::vec2(p.x, p.z), glm::vec2(p.x, p.z), [&](uint32_t i) {
+        const Zone& z = zones_[i];
+        if (found || z.type != t) return;
         if (glm::all(glm::greaterThanEqual(p, z.mn)) && glm::all(glm::lessThanEqual(p, z.mx))) {
             if (color) *color = z.color;
-            return true;
+            found = true;
         }
-    }
-    return false;
+    });
+    return found;
 }
 
 bool World::overheadCover(const glm::vec2& p, float headY, float maxAbove) const {
-    for (const Box& b : boxes_) {
-        if (!(b.flags & COL_SOLID) || (b.flags & COL_NO_CAMERA)) continue;
-        if (b.mn.y < headY - 0.02f || b.mn.y > headY + maxAbove) continue;
-        if (p.x >= b.mn.x && p.x <= b.mx.x && p.y >= b.mn.z && p.y <= b.mx.z) return true;
-    }
-    return false;
+    bool found = false;
+    forEachIn(boxGrid_, boxStamp_, p, p, [&](uint32_t i) {
+        const Box& b = boxes_[i];
+        if (found || !(b.flags & COL_SOLID) || (b.flags & COL_NO_CAMERA)) return;
+        if (b.mn.y < headY - 0.02f || b.mn.y > headY + maxAbove) return;
+        if (p.x >= b.mn.x && p.x <= b.mx.x && p.y >= b.mn.z && p.y <= b.mx.z) found = true;
+    });
+    return found;
 }
 
 bool World::nearestWall(const glm::vec2& p, float yMin, float yMax, float maxDist, glm::vec3* color, glm::vec2* normal) const {
     float best = maxDist;
     bool found = false;
-    for (const Box& b : boxes_) {
-        if (!(b.flags & COL_SOLID)) continue;
-        if (b.mx.y < yMin + 0.25f || b.mn.y > yMax) continue;
-        if (b.mx.y - b.mn.y > 20.0f) continue;   // ignore the invisible boundary walls
+    forEachIn(boxGrid_, boxStamp_, p - glm::vec2(maxDist), p + glm::vec2(maxDist), [&](uint32_t i) {
+        const Box& b = boxes_[i];
+        if (!(b.flags & COL_SOLID)) return;
+        if (b.mx.y < yMin + 0.25f || b.mn.y > yMax) return;
+        if (b.mx.y - b.mn.y > 20.0f) return;   // ignore the invisible boundary walls
         glm::vec2 q = glm::clamp(p, glm::vec2(b.mn.x, b.mn.z), glm::vec2(b.mx.x, b.mx.z));
         float d = glm::length(p - q);
         if (d < best && d > 1e-5f) {
@@ -1581,7 +1814,7 @@ bool World::nearestWall(const glm::vec2& p, float yMin, float yMax, float maxDis
             if (color) *color = b.color;
             if (normal) *normal = (p - q) / d;
         }
-    }
+    });
     return found;
 }
 

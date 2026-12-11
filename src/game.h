@@ -71,6 +71,9 @@ private:
     GameState state_ = GameState::Playing;
 
     MeshBuilder dynOpaque_, dynTransparent_, ui_;
+    std::vector<DrawItem> staticDraws_;   // this frame's visible static-world draws
+    CullStats cullStats_;
+    static constexpr float kDetailDistance = 70.0f;  // detail layer (props, sign text, grass) cut-off
     float time_ = 0.0f;
     float fps_ = 0.0f;
     bool showOverlay_ = true;

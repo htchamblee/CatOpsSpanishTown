@@ -449,8 +449,15 @@ VkPipeline Renderer::createPipeline(bool blend, bool depthTest, bool depthWrite)
     stages[1].module = fs;
     stages[1].pName = "main";
 
-    VkVertexInputBindingDescription bind{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
-    VkVertexInputAttributeDescription attrs[5] = {
+    // Binding 0: per-vertex. Binding 1: per-instance model matrix (4 columns) + tint.
+    VkVertexInputBindingDescription binds[2] = {{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX},
+                                                {1, sizeof(InstanceData), VK_VERTEX_INPUT_RATE_INSTANCE}};
+    VkVertexInputAttributeDescription attrs[10] = {
+        {5, 1, VK_FORMAT_R32G32B32A32_SFLOAT, uint32_t(offsetof(InstanceData, c0))},
+        {6, 1, VK_FORMAT_R32G32B32A32_SFLOAT, uint32_t(offsetof(InstanceData, c1))},
+        {7, 1, VK_FORMAT_R32G32B32A32_SFLOAT, uint32_t(offsetof(InstanceData, c2))},
+        {8, 1, VK_FORMAT_R32G32B32A32_SFLOAT, uint32_t(offsetof(InstanceData, c3))},
+        {9, 1, VK_FORMAT_R32G32B32A32_SFLOAT, uint32_t(offsetof(InstanceData, tint))},
         {0, 0, VK_FORMAT_R32G32B32_SFLOAT, uint32_t(offsetof(Vertex, pos))},
         {1, 0, VK_FORMAT_R32G32B32_SFLOAT, uint32_t(offsetof(Vertex, normal))},
         {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, uint32_t(offsetof(Vertex, color))},
@@ -458,9 +465,9 @@ VkPipeline Renderer::createPipeline(bool blend, bool depthTest, bool depthWrite)
         {4, 0, VK_FORMAT_R32_SFLOAT, uint32_t(offsetof(Vertex, material))},
     };
     VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-    vi.vertexBindingDescriptionCount = 1;
-    vi.pVertexBindingDescriptions = &bind;
-    vi.vertexAttributeDescriptionCount = 5;
+    vi.vertexBindingDescriptionCount = 2;
+    vi.pVertexBindingDescriptions = binds;
+    vi.vertexAttributeDescriptionCount = 10;
     vi.pVertexAttributeDescriptions = attrs;
 
     VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -543,9 +550,9 @@ void Renderer::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemor
     VK_CHECK(vkBindBufferMemory(device_, buf, mem, 0));
 }
 
-void Renderer::uploadStatic(const std::vector<Vertex>& verts) {
-    if (verts.empty()) return;
-    VkDeviceSize size = verts.size() * sizeof(Vertex);
+Renderer::GpuBuffer Renderer::uploadBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage) {
+    GpuBuffer out;
+    if (size == 0) return out;
     // Staging copy into device-local memory.
     VkBuffer staging;
     VkDeviceMemory stagingMem;
@@ -553,10 +560,9 @@ void Renderer::uploadStatic(const std::vector<Vertex>& verts) {
                  staging, stagingMem);
     void* p;
     VK_CHECK(vkMapMemory(device_, stagingMem, 0, size, 0, &p));
-    std::memcpy(p, verts.data(), size_t(size));
+    std::memcpy(p, data, size_t(size));
     vkUnmapMemory(device_, stagingMem);
-    createBuffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                 staticBuf_, staticMem_);
+    createBuffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT | usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, out.buf, out.mem);
 
     VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
     ai.commandPool = cmdPool_;
@@ -568,7 +574,7 @@ void Renderer::uploadStatic(const std::vector<Vertex>& verts) {
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     VK_CHECK(vkBeginCommandBuffer(cmd, &bi));
     VkBufferCopy region{0, 0, size};
-    vkCmdCopyBuffer(cmd, staging, staticBuf_, 1, &region);
+    vkCmdCopyBuffer(cmd, staging, out.buf, 1, &region);
     VK_CHECK(vkEndCommandBuffer(cmd));
     VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     si.commandBufferCount = 1;
@@ -578,8 +584,25 @@ void Renderer::uploadStatic(const std::vector<Vertex>& verts) {
     vkFreeCommandBuffers(device_, cmdPool_, 1, &cmd);
     vkDestroyBuffer(device_, staging, nullptr);
     vkFreeMemory(device_, stagingMem, nullptr);
-    staticCount_ = uint32_t(verts.size());
-    std::printf("[renderer] static world: %u vertices (%.1f MB)\n", staticCount_, double(size) / (1024.0 * 1024.0));
+    return out;
+}
+
+void Renderer::destroyBuffer(GpuBuffer& b) {
+    if (b.buf) vkDestroyBuffer(device_, b.buf, nullptr);
+    if (b.mem) vkFreeMemory(device_, b.mem, nullptr);
+    b = GpuBuffer{};
+}
+
+void Renderer::uploadScene(const StaticScene& sc) {
+    staticVB_ = uploadBuffer(sc.vertices.data(), sc.vertices.size() * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    staticIB_ = uploadBuffer(sc.indices.data(), sc.indices.size() * sizeof(uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+    instanceVB_ = uploadBuffer(sc.instances.data(), sc.instances.size() * sizeof(InstanceData), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    const double mb = double(sc.vertices.size() * sizeof(Vertex) + sc.indices.size() * 4 + sc.instances.size() * sizeof(InstanceData)) /
+                      (1024.0 * 1024.0);
+    std::printf("[renderer] static world: %zu vertices, %zu indices, %zu instances, %zu chunks (%.1f MB on GPU; "
+                "was %zu plain vertices)\n",
+                sc.vertices.size(), sc.indices.size(), sc.instances.size() - 1, sc.chunks.size(), mb,
+                sc.sourceVertices + sc.sourceInstancedVertices);
 }
 
 // ============================================================================
@@ -644,15 +667,24 @@ void Renderer::drawFrame(const FrameParams& fp) {
     pc.params = glm::vec4(fp.time, fp.fogDensity, fp.lampIntensity, srgb_ ? 1.0f : 0.0f);
     pc.sky = glm::vec4(fp.skyColor, 0.0f);   // sky.w = isUI flag (0 = normal)
     const VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    VkDeviceSize zero = 0;
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeOpaque_);
     vkCmdPushConstants(cmd, pipelineLayout_, stages, 0, sizeof(pc), &pc);
-    if (staticCount_) {
-        vkCmdBindVertexBuffers(cmd, 0, 1, &staticBuf_, &zero);
-        vkCmdDraw(cmd, staticCount_, 1, 0, 0);
+    // Static world: indexed + instanced draws from the culled list. Plain chunk geometry
+    // uses instance 0 (identity); everything else uses its instance range.
+    if (staticVB_.buf && fp.staticDraws) {
+        VkBuffer vbs[2] = {staticVB_.buf, instanceVB_.buf};
+        VkDeviceSize offs[2] = {0, 0};
+        vkCmdBindVertexBuffers(cmd, 0, 2, vbs, offs);
+        vkCmdBindIndexBuffer(cmd, staticIB_.buf, 0, VK_INDEX_TYPE_UINT32);
+        for (const DrawItem& d : *fp.staticDraws) vkCmdDrawIndexed(cmd, d.indexCount, d.instanceCount, d.firstIndex, 0, d.firstInstance);
     }
-    vkCmdBindVertexBuffers(cmd, 0, 1, &f.dynBuf, &zero);
+    // Dynamic geometry is already in world space: identity instance 0.
+    {
+        VkBuffer vbs[2] = {f.dynBuf, instanceVB_.buf};
+        VkDeviceSize offs[2] = {0, 0};
+        vkCmdBindVertexBuffers(cmd, 0, 2, vbs, offs);
+    }
     if (oCount) vkCmdDraw(cmd, oCount, 1, oFirst, 0);
     if (tCount) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeTransparent_);
@@ -710,8 +742,9 @@ void Renderer::shutdown() {
         if (f.imageAvailable) vkDestroySemaphore(device_, f.imageAvailable, nullptr);
         if (f.inFlight) vkDestroyFence(device_, f.inFlight, nullptr);
     }
-    if (staticBuf_) vkDestroyBuffer(device_, staticBuf_, nullptr);
-    if (staticMem_) vkFreeMemory(device_, staticMem_, nullptr);
+    destroyBuffer(staticVB_);
+    destroyBuffer(staticIB_);
+    destroyBuffer(instanceVB_);
     destroySwapchain();
     for (VkPipeline p : {pipeOpaque_, pipeTransparent_, pipeUI_})
         if (p) vkDestroyPipeline(device_, p, nullptr);

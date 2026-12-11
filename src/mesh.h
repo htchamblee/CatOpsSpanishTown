@@ -35,8 +35,12 @@ glm::vec4 hexColor(uint32_t rgb, float a = 1.0f);
 class MeshBuilder {
 public:
     std::vector<Vertex> verts;
+    // Level of detail per vertex for the static world: 0 = always drawn, 1 = only near
+    // the camera (pickets, grass blades, sign text...). Set 'layer' before emitting.
+    std::vector<uint8_t> layers;
+    uint8_t layer = 0;
 
-    void clear() { verts.clear(); }
+    void clear() { verts.clear(); layers.clear(); }
     size_t size() const { return verts.size(); }
 
     void vertex(const glm::vec3& p, const glm::vec3& n, const glm::vec4& c, const glm::vec2& uv, int mat);

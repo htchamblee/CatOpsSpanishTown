@@ -13,6 +13,7 @@ glm::vec4 hexColor(uint32_t c, float a) {
 
 void MeshBuilder::vertex(const glm::vec3& p, const glm::vec3& n, const glm::vec4& c, const glm::vec2& uv, int mat) {
     verts.push_back({p, n, c, uv, float(mat)});
+    layers.push_back(layer);
 }
 
 static glm::vec3 safeNormal(const glm::vec3& v) {
