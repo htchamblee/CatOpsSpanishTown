@@ -163,6 +163,25 @@ struct OsmBuilding {
     const char* label;        // street number and/or name
 };
 struct OsmRect { float x0, z0, x1, z1; };
+// Street View details for an OSM footprint (N 7th St so far; see neighborhood.cpp).
+enum class OsmStyle { Shotgun, Camelback, Bungalow, TwoStory, Apartment, Cottage, Civic, Pavilion };
+enum OsmExtras : uint32_t {
+    OX_IVY_WALL = 1u,      // tall masonry wall grown over with ivy along the front, wooden gate
+    OX_PILLAR_WALL = 2u,   // low stucco wall with white pillars
+    OX_BRICK_WALL = 4u,    // brick knee wall with an open gate
+    OX_PAD = 8u,           // concrete parking pad across the front yard
+    OX_YARD_TREE = 16u,    // big tree in the front yard
+};
+struct OsmOverride {
+    float x, z;            // a point inside the OSM footprint it applies to
+    OsmStyle style;
+    uint32_t wall, roof;   // 0xRRGGBB (roof 0 = palette)
+    uint32_t flags;        // ParcelFlags (PF_FRONTGABLE, PF_PICKET, PF_FLAMINGOS...)
+    int facing;            // -1 = as mapped, else 0 +x, 1 -x, 2 +z, 3 -z
+    int levels;            // civic blocks: storeys (0 = from the footprint)
+    const char* label;     // street number / name ("" = keep OSM's)
+    uint32_t extras;       // OsmExtras
+};
 struct OsmArea { float x0, z0, x1, z1; int type; const char* name; };   // type 0 park/grass, 1 parking
 struct OsmTree { float x, z; };
 
@@ -284,9 +303,13 @@ private:
     void buildParcels(Rng& rng);
     // The rest of Spanish Town, from OpenStreetMap (neighborhood.cpp).
     void buildNeighborhood();
-    void buildOsmHouse(const OsmBuilding& b, int index, Rng& rng);
+    void buildOsmHouse(const OsmBuilding& b, int index, Rng& rng, const OsmOverride* ov);
     void buildOutbuilding(const OsmBuilding& b, Rng& rng);
-    void buildCivicBlock(const OsmBuilding& b, Rng& rng);
+    void buildCivicBlock(const OsmBuilding& b, Rng& rng, const OsmOverride* ov = nullptr);
+    void buildPavilion(const OsmBuilding& b);
+    void buildFrontExtras(const Lot& lot, const HouseInfo& info, const HouseSpec& h, uint32_t extras, Rng& rng);
+    void buildPoleLine(float x, const std::vector<float>& zs);
+    void buildSeventhStreet();
     void buildOsmStreetDressing(Rng& rng);
     void buildOsmAreas(Rng& rng);
     Lot makeLot(const Parcel& p, float lotStart, float lotEnd) const;
