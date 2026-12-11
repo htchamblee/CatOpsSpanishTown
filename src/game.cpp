@@ -201,8 +201,8 @@ void Game::update(float dt, bool first) {
         player_.attackCooldown_ = 0.3f;
         float damage = npc_.checkAttack(player_.pos, player_.yaw, player_.stats.attackMult);
         if (damage > 0.0f) {
-            // Show damage number at the hit position.
-            effects_.showDamage(npc_.lastHitPos() + glm::vec3(0.0f, 0.4f, 0.0f), damage);
+            // Show damage number floating above the hit position.
+            effects_.showDamage(npc_.lastHitPos() + glm::vec3(0.0f, 0.5f, 0.0f), damage);
             // Emit hit particles at the impact point.
             effects_.dustBurst(npc_.lastHitPos(), glm::vec3(0.9f, 0.4f, 0.15f));
         }
@@ -280,6 +280,9 @@ void Game::render(float frameDt) {
         }
     }
     effects_.buildTransparent(dynTransparent_, camera_.position(), camRight, camUp);
+    // Damage numbers as screen-space UI overlay.
+    float dmgAspect = renderer_.height() > 0 ? float(renderer_.width()) / float(renderer_.height()) : 16.0f / 9.0f;
+    effects_.buildDamageUI(ui_, camera_.projection(dmgAspect) * view, renderer_.width(), renderer_.height());
     if (showOverlay_) buildOverlay(ui_);
 
     FrameParams fp;

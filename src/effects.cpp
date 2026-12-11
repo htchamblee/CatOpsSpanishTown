@@ -214,17 +214,35 @@ void Effects::buildTransparent(MeshBuilder& mb, const glm::vec3& camPos, const g
         c.a *= (1.0f - t) * std::min(1.0f, p->age * 8.0f + 0.2f);
         mb.billboard(p->pos, camRight, camUp, size, c, p->mat);
     }
+}
 
-    // Damage numbers: world-space text floating above hit targets.
+void Effects::buildDamageUI(MeshBuilder& mb, const glm::mat4& viewProj, int screenWidth, int screenHeight) const {
+    glm::vec3 R(1.0f, 0.0f, 0.0f);
+    glm::vec3 D(0.0f, 1.0f, 0.0f);  // +Y = down in screen space
+    float px = 3.0f;  // font pixel size in screen pixels
+
     for (const DamageNumber& dn : damageNumbers_) {
         float t = dn.age / dn.life;
-        float alpha = (1.0f - t) * std::min(1.0f, dn.age * 10.0f + 0.1f);
+        float fadeIn = std::min(1.0f, dn.age / 0.05f);
+        float fadeOut = 1.0f - t;
+        float alpha = fadeIn * fadeOut;
+        if (alpha < 0.01f) continue;
+
+        // Convert world position to screen X only (horizontal placement).
+        glm::vec4 clip = viewProj * glm::vec4(dn.pos, 1.0f);
+        if (clip.w <= 0.0f) continue;  // behind camera
+        float ndcX = clip.x / clip.w;
+        float sx = (ndcX + 1.0f) * 0.5f * screenWidth;
+
+        // Screen Y: start at world-projected Y, drift upward strongly.
+        float ndcY = clip.y / clip.w;
+        float sy = (1.0f - ndcY) * 0.5f * screenHeight - dn.age * 200.0f;
+
         // Round damage to integer for display.
         char buf[16];
         std::snprintf(buf, sizeof buf, "%.0f", dn.value);
-        // Render as world-space text facing the camera.
-        float px = 4.0f;  // font pixel size in world units
-        drawText(mb, dn.pos, camRight, -camUp, px, buf, glm::vec4(1.0f, 0.2f, 0.15f, alpha), MAT_UNLIT);
+        drawText(mb, glm::vec3(sx, sy, 0.0f), R, D, px, buf,
+                 glm::vec4(1.0f, 0.95f, 0.85f, alpha), MAT_UNLIT);
     }
 }
 

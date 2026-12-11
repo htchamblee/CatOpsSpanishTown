@@ -54,6 +54,8 @@ public:
     void buildOpaque(MeshBuilder& mb) const;
     void buildTransparent(MeshBuilder& mb, const glm::vec3& camPos, const glm::vec3& camRight,
                           const glm::vec3& camUp) const;
+    // Build damage numbers as screen-space UI text. Pass viewProj and screen size.
+    void buildDamageUI(MeshBuilder& mb, const glm::mat4& viewProj, int screenWidth, int screenHeight) const;
 
     size_t particleCount() const { return particles_.size(); }
     const std::vector<ToyMouse>& mice() const { return mice_; }
