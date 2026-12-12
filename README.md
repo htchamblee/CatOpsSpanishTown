@@ -138,7 +138,7 @@ Noise runs from 0 to 1: sneak ≈ 0.08, walk ≈ 0.3, sprint 0.9, hard landings 
   - All of them run from the dogs.
 - **People.** In the daytime people stroll the sidewalks: walkers, joggers and phone-gazers in all sorts of shirts, shorts, skirts, caps and sun hats. They keep to the right, turn at corners, cross at the crosswalks and stop now and then to look about or check their phones. As the sun goes down they head home, and after dark the streets are empty. New people only turn up, and leaving people only vanish, out of the camera's sight (or out in the dark). The overlay shows how many are out.
   - Most people pay a stray kitten no mind beyond a glance, and they step round her rather than tread on her.
-  - **Cat lovers** who spot her crouch down and coax: "Pspsps! C'mere, kitty!" Walk up to one and they reach for you, and if you're still within reach they scoop you up. You twist free and drop to the sidewalk, but keep your distance. Like the cats, how soon they spot you depends on your visibility.
+  - **Cat lovers** who spot her crouch down and coax: "Here kitty-kitty!" Walk up to one and they reach for you, and if you're still within reach they scoop you up. You twist free and drop to the sidewalk, but keep your distance. Like the cats, how soon they spot you depends on your visibility.
   - Swat someone and they say "Ow! Bad kitty!" and hurry off. They won't try to pet you again. Sprint (or ride) past close by and they jump out of your way.
 - **Day and night.** A full day lasts 4 minutes, starting mid-morning (`--demo` is frozen at noon). Street lights come on at dusk: cobra heads on the utility poles of N 8th and N 7th, and lamp posts along the Capitol grounds' roads and paths.
 

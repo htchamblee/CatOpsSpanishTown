@@ -261,7 +261,7 @@ void Game::update(float dt, bool first) {
         std::string who = e.desc;
         if (!who.empty()) who[0] = char(std::toupper(static_cast<unsigned char>(who[0])));
         switch (e.kind) {
-        case PersonEvent::Coaxing: say(who + " crouches down: \"Pspsps! C'mere, kitty!\""); break;
+        case PersonEvent::Coaxing: say(who + " crouches down: \"Here kitty-kitty!\""); break;
         case PersonEvent::Startled: say(who + " jumps out of your way. \"Whoa!\""); break;
         case PersonEvent::Swatted: say("\"Ow! Bad kitty!\" " + who + " hurries off."); break;
         case PersonEvent::Scooped:
