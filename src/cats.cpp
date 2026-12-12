@@ -47,6 +47,14 @@ const CatSpec kCats[] = {
     {"CHOUPI", CatTemper::Friendly, -470.0f, -130.0f, 18.0f, 1.15f, 0x4A2F1F, 0xD08A45, 0xE0A030},      // tortie, Capitol garden
     {"HUEY", CatTemper::Territorial, -505.0f, -100.0f, 10.0f, 1.32f, 0x161618, 0xF2F0EA, 0x9CD050},     // tuxedo, by the memorial
     {"GRIS-GRIS", CatTemper::Skittish, -160.0f, -300.0f, 16.0f, 1.25f, 0x8E9198, 0xBFC2C8, 0xE8A020},  // grey, Veterans park
+    {"SATSUMA", CatTemper::Friendly, 9.5f, 175.0f, 12.0f, 1.2f, 0xD9772A, 0xF3D6A8, 0xD8C040},         // orange tabby, lower N 8th
+    {"THIBODEAUX", CatTemper::Territorial, 69.5f, 60.0f, 14.0f, 1.4f, 0x4B3A2C, 0x8C7560, 0xC8A030},   // big brown tom, N 9th
+    {"LAGNIAPPE", CatTemper::Friendly, -300.0f, 95.0f, 14.0f, 1.12f, 0xC0662A, 0xF7F2EA, 0x7CB848},    // calico, University Walk
+    {"ZYDECO", CatTemper::Skittish, -247.0f, 45.0f, 14.0f, 1.18f, 0x1C1C1E, 0xF4F2EE, 0xB8D040},       // black-and-white, N 6th
+    {"MIRLITON", CatTemper::Skittish, -343.0f, 180.0f, 14.0f, 1.15f, 0xA9ADA6, 0xD6D8D0, 0x8CC8A0},    // pale grey, N 5th
+    {"ROUX", CatTemper::Territorial, -90.5f, -60.0f, 12.0f, 1.34f, 0x9A3E1C, 0xD08A5A, 0xE0B030},      // dark ginger tom, Costello Ln
+    {"CHICORY", CatTemper::Skittish, 9.5f, -60.0f, 12.0f, 1.16f, 0x3A2A22, 0x5A4636, 0xD8A838},        // chocolate smoke, N 8th above Spanish Town Rd
+    {"TASSO", CatTemper::Friendly, -135.0f, 210.0f, 12.0f, 1.2f, 0xD8C8B0, 0xEFE6D6, 0x4A90E0},         // seal-point mix, lower N 7th
 };
 
 // Index of the pile within r of p, or -1.
@@ -315,7 +323,7 @@ void CatSystem::think(NpcCat& c, float dt, const glm::vec3& catPos, float catVis
     case CatMood::Eat: {
         const int i = pileAt(food, c.foodAt, 0.3f);
         if (i < 0 || c.moodTimer <= 0.0f) {   // somebody beat it to it, or it couldn't get there
-            if (i >= 0) { c.full = 10.0f; c.skipAt = c.foodAt; c.skipTimer = 300.0f; }   // try another pile
+            if (i >= 0) { c.full = 60.0f; c.skipAt = c.foodAt; c.skipTimer = 300.0f; }   // try another pile in a bit
             c.eating = false;
             c.mood = CatMood::Loaf;
             c.moodTimer = frange(c.rng, 2.0f, 5.0f);
