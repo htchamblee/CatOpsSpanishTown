@@ -65,12 +65,13 @@ const OsmOverride kStreetView[] = {
 };
 
 // ----------------------------------------------------------------------------
-// N 5th St from a 23-frame Street View walk (November 2025), Spanish Town Rd to State
-// Capitol Dr. These footprints are built from their own random stream (the generic
-// build still runs, discarded, so the rest of the map keeps its randomness). Custom
-// ones are modelled by hand in buildFifthStreet().
+// Later Street View walks (November 2025): N 5th St from Spanish Town Rd to State
+// Capitol Dr (23 frames) and Spanish Town Rd from N 5th to N 7th (22 frames). These
+// footprints are built from their own random stream (the generic build still runs,
+// discarded, so the rest of the map keeps its randomness). Custom ones are modelled
+// by hand in buildFifthStreet() and buildSpanishTownRdMid() (west_end.cpp).
 // ----------------------------------------------------------------------------
-const OsmOverride kFifthStreet[] = {
+const OsmOverride kWalkOverrides[] = {
     {-336.0f, -16.0f, OsmStyle::TwoStory, 0xEFEFEA, 0x4A4B50, PF_HIP, 1, 0, "800", OX_BRICK_IRON | OX_BANANA},   // white, brick wall and iron fence (#2)
     {-330.0f, 18.0f, OsmStyle::TwoStory, 0x8EA4C6, 0x4A4B50, PF_PICKET, 3, 0, "500", OX_BANANA},               // blue, picket fence, SE corner of Spanish Town Rd
     {-335.0f, -64.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},   // Capitol View apartments (#3, #4)
@@ -80,10 +81,30 @@ const OsmOverride kFifthStreet[] = {
     {-306.0f, -54.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},
     {-340.0f, -90.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},   // 898 and its garage (#5, #6)
     {-300.0f, -140.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},  // the parking deck north of Lakeland (#7-#10)
+    // ---- Spanish Town Rd, N 5th to N 7th (22-frame walk, November 2025) ----
+    // North side, west to east (501 is the "800" above).
+    {-326.0f, -16.0f, OsmStyle::Cottage, 0xE8A23E, 0x4A4B50, PF_PICKET | PF_FLAMINGOS, -1, 0, "507", 0},                 // marigold, green trim, flamingo (#2)
+    {-315.5f, -16.0f, OsmStyle::Shotgun, 0x8FAE8B, 0x55595F, PF_PICKET, -1, 0, "523", 0},                               // sage, red doors, flag (#4)
+    {-301.0f, -20.0f, OsmStyle::Bungalow, 0xB7BDBF, 0x4A4B50, PF_FRONTGABLE | PF_HIP, -1, 0, "543", OX_YARD_TREE},       // grey, set among trees (#4)
+    {-278.0f, -20.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},                                                       // 555 brick and mansard (#18)
+    {-242.0f, -14.0f, OsmStyle::Apartment, 0xEEEAE0, 0, 0, -1, 0, "601", 0},                                             // white stucco twins, arched windows (#16)
+    {-227.0f, -14.0f, OsmStyle::Apartment, 0xE9E4D6, 0, 0, -1, 0, "605", 0},
+    {-209.0f, -30.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},                                                       // 615 apartments, gravel lot (#14)
+    {-172.0f, -22.0f, OsmStyle::Bungalow, 0xF1ECE0, 0xA0452E, PF_HIP, -1, 0, "657", 0},                     // white stucco, red tile, planters (#12, #13)
+    // South side, west to east (504 is the "500" above).
+    {-309.0f, 25.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},                                                        // office over its carport (#19)
+    {-299.0f, 25.0f, OsmStyle::Bungalow, 0xB9BCA8, 0x4A4B50, PF_FRONTGABLE, -1, 0, "526", 0},                            // green-trim Craftsman (#20)
+    {-286.0f, 22.0f, OsmStyle::Shotgun, 0x5E6266, 0x4A4B50, PF_PICKET, -1, 0, "536", 0},                                 // charcoal, white trim (#3)
+    {-243.0f, 20.0f, OsmStyle::TwoStory, 0x8C8F86, 0x55595F, 0, -1, 0, "604", 0},                                       // weathered grey, under repair (#5)
+    {-232.0f, 22.0f, OsmStyle::Cottage, 0xA9B49A, 0x4A4B50, PF_FRONTGABLE, -1, 0, "612", OX_PAD},                        // sage cottage, red door, car on the pad (#6)
+    {-224.5f, 22.0f, OsmStyle::TwoStory, 0x8A9AAA, 0x3F4A3F, PF_FRONTGABLE, -1, 0, "616", OX_BANANA},                    // blue-grey, green trim, bananas (#6, #7)
+    {-217.0f, 25.0f, OsmStyle::Bungalow, 0xC4A27A, 0x5A4A42, PF_HIP | PF_PIERS, -1, 0, "618", 0},                        // tan Craftsman, deep porch (#7)
+    {-192.0f, 25.0f, OsmStyle::Cottage, 0xF0EEE6, 0x55595F, PF_HIP, -1, 0, "640", 0},                                    // white, twin doors, brick walk (#8, #9)
+    {-178.0f, 25.0f, OsmStyle::Bungalow, 0x8A6A4A, 0x4A4B50, PF_FRONTGABLE, -1, 0, "650", OX_BANANA},                   // brown, screened porch, flag (#8, #9)
 };
 
 const OsmOverride* findFifth(const OsmBuilding& b) {
-    for (const OsmOverride& o : kFifthStreet)
+    for (const OsmOverride& o : kWalkOverrides)
         if (o.x > b.x0 && o.x < b.x1 && o.z > b.z0 && o.z < b.z1) return &o;
     return nullptr;
 }
@@ -287,7 +308,11 @@ void World::buildNeighborhood() {
         };
         if (const OsmOverride* f = findFifth(b)) {
             discardBuild(build);   // same draws as before, nothing kept
+            const float cx = (b.x0 + b.x1) * 0.5f, cz = (b.z0 + b.z1) * 0.5f;
             if (f->style != OsmStyle::Custom) buildOsmHouse(b, int(i), fifthRng, f);
+            else if (std::strcmp(b.label, "555") == 0) buildMansardApts(b);
+            else if (std::strcmp(b.label, "615") == 0) buildShutterApts(b);
+            else if (cz > 0.0f && cx > -314.0f && cx < -304.0f) buildCarportOffice(b);
             continue;
         }
         build();
@@ -295,6 +320,7 @@ void World::buildNeighborhood() {
     buildOsmAreas(rng);
     buildSeventhStreet();
     buildFifthStreet();
+    buildSpanishTownRdMid();
     buildOsmStreetDressing(rng);
 }
 
@@ -568,16 +594,19 @@ void World::buildPavilion(const OsmBuilding& b) {
 
 // Wooden utility poles with three sagging wires, like 8th's, and cobra-head lights on
 // the poles listed in lampZs.
-void World::buildPoleLine(float x, const std::vector<float>& zs, const std::vector<float>& lampZs) {
+void World::buildPoleLine(float x, const std::vector<float>& zs, const std::vector<float>& lampZs, bool eastWest) {
+    // eastWest: the poles stand at z = x, at each 'z' along x, cross-arms across the line.
     const glm::vec4 wood = hexColor(0x5E5143), wire = hexColor(0x1A1A1A);
     const float H = 10.0f;
+    const glm::vec3 arm = eastWest ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0);
     std::vector<glm::vec3> prevEnds;
     for (float z : zs) {
-        glm::vec3 b(x, kCurbTop, z);
+        glm::vec3 b = eastWest ? glm::vec3(z, kCurbTop, x) : glm::vec3(x, kCurbTop, z);
         mesh_.cylinder(glm::translate(glm::mat4(1.0f), b), 0.15f, 0.12f, H, wood, MAT_WOOD, 7);
         collider(b - glm::vec3(0.14f, 0, 0.14f), b + glm::vec3(0.14f, H, 0.14f), glm::vec3(wood), COL_SOLID);
-        visual(b + glm::vec3(-1.1f, H - 0.6f, -0.06f), b + glm::vec3(1.1f, H - 0.48f, 0.06f), wood, MAT_WOOD);
-        std::vector<glm::vec3> ends = {b + glm::vec3(-1.0f, H - 0.45f, 0), b + glm::vec3(0.0f, H - 0.45f, 0), b + glm::vec3(1.0f, H - 0.45f, 0)};
+        const glm::vec3 thin = glm::vec3(0.06f) * (glm::vec3(1.0f) - arm);
+        visual(b - arm * 1.1f - thin + UP * (H - 0.6f), b + arm * 1.1f + thin + UP * (H - 0.48f), wood, MAT_WOOD);
+        std::vector<glm::vec3> ends = {b - arm + UP * (H - 0.45f), b + UP * (H - 0.45f), b + arm + UP * (H - 0.45f)};
         if (!prevEnds.empty())
             for (size_t k = 0; k < ends.size(); ++k) {
                 glm::vec3 prev = prevEnds[k];

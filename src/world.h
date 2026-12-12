@@ -321,14 +321,18 @@ private:
     void buildCivicBlock(const OsmBuilding& b, Rng& rng, const OsmOverride* ov = nullptr);
     void buildPavilion(const OsmBuilding& b);
     void buildFrontExtras(const Lot& lot, const HouseInfo& info, const HouseSpec& h, uint32_t extras, Rng& rng);
-    void buildPoleLine(float x, const std::vector<float>& zs, const std::vector<float>& lampZs = {});
+    void buildPoleLine(float x, const std::vector<float>& zs, const std::vector<float>& lampZs = {}, bool eastWest = false);
     void buildCobraHead(const glm::vec3& poleBase);   // street light on a pole, arm toward +x
     void buildLampPost(const glm::vec3& base);        // ornamental park lamp post
     void buildSeventhStreet();
     void buildFifthStreet();                          // N 5th from Street View (neighborhood.cpp)
     void buildCapitolView();
     void buildParkingDeck(const OsmBuilding& b);
-    void buildSpanishTownRdWest();                    // Spanish Town Rd, N 3rd to N 5th (spanish_town_rd.cpp)
+    void buildSpanishTownRdWest();                    // Spanish Town Rd, N 3rd to N 5th (west_end.cpp)
+    void buildSpanishTownRdMid();                     // Spanish Town Rd, N 5th to N 7th (west_end.cpp)
+    void buildMansardApts(const OsmBuilding& b);
+    void buildCarportOffice(const OsmBuilding& b);
+    void buildShutterApts(const OsmBuilding& b);
     void buildBanana(const glm::vec3& base, float scale);   // banana plant (no collider; the cat hides in it)
     void buildMagnolia(const glm::vec3& base, float scale);  // southern magnolia: dense, dark, glossy
     void buildConifer(const glm::vec3& base, float h);       // little juniper / Christmas-tree shape

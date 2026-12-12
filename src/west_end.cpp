@@ -1,4 +1,4 @@
-// west_end.cpp - Spanish Town Rd from N 3rd to N 5th, and the plants and park
+// west_end.cpp - Spanish Town Rd from N 3rd to N 7th, and the plants and park
 // furniture shared with N 5th.
 //
 // Matched to a 20-frame Street View walk (November 2025 imagery). The north side is
@@ -321,6 +321,195 @@ void World::buildSpanishTownRdWest() {
     // ---- Corners: stop signs on N 3rd and N 4th, street blades ----
     buildCornerSign({t1 + 0.8f, kCurbTop, kHalf + 1.4f}, {0, 0, 1}, "N. THIRD", "SPANISH TOWN RD", true, {0, 0, 0});
     buildCornerSign({f1 + 0.8f, kCurbTop, kHalf + 1.4f}, {0, 0, 1}, "N. FOURTH", "SPANISH TOWN RD", true, {0, 0, 0});
+}
+
+// ============================================================================
+// Spanish Town Rd, N 5th to N 7th (a 22-frame Street View walk, November 2025)
+// ============================================================================
+// Most lots are ordinary houses with Street View overrides (kWalkOverrides in
+// neighborhood.cpp). Three are modelled here: the brick and mansard townhouses at 555,
+// the white office raised over its carport west of 526, and the brick-and-siding
+// apartments at 615 with their gravel lot.
+
+namespace {
+// Sloped mansard skin from yb (footprint edge) up to yt (inset on all four sides).
+void mansardQuads(MeshBuilder& m, float x0, float z0, float x1, float z1, float yb, float yt, float in, const glm::vec4& c) {
+    const glm::vec3 b00(x0, yb, z0), b10(x1, yb, z0), b11(x1, yb, z1), b01(x0, yb, z1);
+    const glm::vec3 t00(x0 + in, yt, z0 + in), t10(x1 - in, yt, z0 + in), t11(x1 - in, yt, z1 - in), t01(x0 + in, yt, z1 - in);
+    m.quad(b00, b10, t10, t00, c, MAT_ROOF);
+    m.quad(b10, b11, t11, t10, c, MAT_ROOF);
+    m.quad(b11, b01, t01, t11, c, MAT_ROOF);
+    m.quad(b01, b00, t00, t01, c, MAT_ROOF);
+    m.quad(t00, t10, t11, t01, c * glm::vec4(0.85f, 0.85f, 0.85f, 1.0f), MAT_ROOF);
+}
+}
+
+// 555: two storeys of townhouses, orange-red brick below and a steep dark mansard with
+// white dormers above, shutters, a white garage door and red azaleas (#18).
+void World::buildMansardApts(const OsmBuilding& b) {
+    const glm::vec4 brick = hexColor(0xA0644A), slate = hexColor(0x3B3036), white = hexColor(0xF2F1EC), shutter = hexColor(0x3E5240);
+    const float H1 = kCurbTop + 3.2f, H2 = kCurbTop + 6.2f, in = 1.1f, fz = b.z1;   // front faces +z (Spanish Town Rd)
+    solid({b.x0, kCurbTop, b.z0}, {b.x1, H1, b.z1}, brick, MAT_BRICK);
+    visual({b.x0 - 0.08f, H1 - 0.12f, b.z0 - 0.08f}, {b.x1 + 0.08f, H1, b.z1 + 0.08f}, white, MAT_PAINT);   // cornice
+    mansardQuads(mesh_, b.x0, b.z0, b.x1, b.z1, H1, H2, in, slate);
+    collider({b.x0 + 0.4f, H1, b.z0 + 0.4f}, {b.x1 - 0.4f, H2 - 0.6f, b.z1 - 0.4f}, glm::vec3(slate), COL_SOLID);
+    collider({b.x0 + in, H2 - 0.6f, b.z0 + in}, {b.x1 - in, H2, b.z1 - in}, glm::vec3(slate), COL_SOLID);
+    const float span = b.x1 - b.x0;
+    const int bays = std::max(3, int(span / 3.1f));
+    for (int i = 0; i < bays; ++i) {
+        const float x = b.x0 + span * (float(i) + 0.5f) / float(bays);
+        if (i == bays / 2) {   // the white garage door
+            visual({x - 1.25f, kCurbTop, fz}, {x + 1.25f, kCurbTop + 2.3f, fz + 0.05f}, white, MAT_PAINT);
+            for (float y = kCurbTop + 0.55f; y < kCurbTop + 2.25f; y += 0.55f)
+                visual({x - 1.2f, y, fz + 0.05f}, {x + 1.2f, y + 0.03f, fz + 0.06f}, hexColor(0xD5D5CF), MAT_PAINT);
+        } else if (i % 2 == 1) {   // entry door
+            visual({x - 0.55f, kCurbTop, fz}, {x + 0.55f, kCurbTop + 2.3f, fz + 0.04f}, white, MAT_PAINT);
+            visual({x - 0.45f, kCurbTop, fz}, {x + 0.45f, kCurbTop + 2.15f, fz + 0.06f}, hexColor(0x2E3A33), MAT_WOOD);
+            doors_.push_back({{x, kCurbTop, fz + 0.4f}, "555", false});
+        } else {   // shuttered window
+            visual({x - 0.55f, kCurbTop + 0.8f, fz}, {x + 0.55f, kCurbTop + 2.5f, fz + 0.04f}, white, MAT_PAINT);
+            visual({x - 0.45f, kCurbTop + 0.9f, fz}, {x + 0.45f, kCurbTop + 2.4f, fz + 0.06f}, kGlass, MAT_GLASS);
+            for (float sg : {-1.0f, 1.0f})
+                visual({x + sg * 0.6f - 0.22f, kCurbTop + 0.85f, fz}, {x + sg * 0.6f + 0.22f, kCurbTop + 2.45f, fz + 0.07f}, shutter, MAT_WOOD);
+        }
+        // A dormer on the mansard over every bay.
+        const float dz0 = fz - in * 0.55f, dz1 = fz - 0.15f, y0 = H1 + 0.9f, y1 = H1 + 2.3f;
+        visual({x - 0.7f, y0 - 0.6f, dz0}, {x + 0.7f, y1, dz1}, white, MAT_PAINT);
+        visual({x - 0.45f, y0, dz1}, {x + 0.45f, y1 - 0.25f, dz1 + 0.02f}, kGlass, MAT_GLASS);
+        mesh_.gableRoof({x - 0.85f, y1, dz0}, {x + 0.85f, y1, dz1 + 0.15f}, 0.5f, true, slate, white, MAT_PAINT);
+    }
+    // Shrub bed with red azaleas along the front.
+    Rng r(4501);
+    for (float x = b.x0 + 1.0f; x < b.x1 - 0.5f; x += 2.2f) buildBush({x, kCurbTop, fz + 0.8f}, r.range(0.45f, 0.65f), r.chance(0.5f), r);
+}
+
+// The white office west of 526: an upper storey of stucco on columns, a carport under
+// the east half, the lobby behind a black lattice screen and an SSG sign on the lawn (#19).
+void World::buildCarportOffice(const OsmBuilding& b) {
+    const glm::vec4 stucco = hexColor(0xEDEAE2), dark = hexColor(0x26292C), floor = hexColor(0x8E8C86);
+    const float y0 = kCurbTop + 2.7f, y1 = kCurbTop + 6.4f, fz = b.z0;   // front faces -z
+    const float mid = (b.x0 + b.x1) * 0.5f;
+    solid({b.x0, y0, b.z0}, {b.x1, y1, b.z1}, stucco, MAT_CONCRETE);
+    visual({b.x0 - 0.1f, y1, b.z0 - 0.1f}, {b.x1 + 0.1f, y1 + 0.3f, b.z1 + 0.1f}, stucco, MAT_CONCRETE);
+    for (float x0 : {b.x0 + 0.5f, mid + 0.4f})   // two big dark windows on the front
+        visual({x0, y0 + 0.8f, fz - 0.04f}, {x0 + (b.x1 - b.x0) * 0.5f - 0.9f, y1 - 0.6f, fz}, kGlass, MAT_GLASS);
+    // Lobby (west half), behind a lattice screen.
+    solid({b.x0, kCurbTop, b.z0 + 1.2f}, {mid, y0, b.z1}, stucco, MAT_CONCRETE);
+    visual({b.x0 + 0.6f, kCurbTop, b.z0 + 1.15f}, {mid - 1.8f, y0 - 0.2f, b.z0 + 1.2f}, dark, MAT_METAL);
+    for (float x = b.x0 + 0.7f; x < mid - 1.8f; x += 0.35f)
+        visual({x, kCurbTop, b.z0 + 1.1f}, {x + 0.04f, y0 - 0.2f, b.z0 + 1.15f}, hexColor(0x3A3D40), MAT_METAL);
+    visual({mid - 1.5f, kCurbTop, b.z0 + 1.15f}, {mid - 0.5f, kCurbTop + 2.2f, b.z0 + 1.2f}, dark, MAT_GLASS);
+    doors_.push_back({{mid - 1.0f, kCurbTop, b.z0 + 0.6f}, "OFFICE", false});
+    // Columns and the open carport (east half) with a couple of cars in it.
+    for (float x : {b.x0 + 0.25f, mid, b.x1 - 0.25f})
+        for (float z : {b.z0 + 0.25f, (b.z0 + b.z1) * 0.5f, b.z1 - 0.25f})
+            solid({x - 0.25f, kCurbTop, z - 0.25f}, {x + 0.25f, y0, z + 0.25f}, stucco, MAT_CONCRETE);
+    visual({mid, kCurbTop, b.z0}, {b.x1, kCurbTop + 0.012f, b.z1}, floor, MAT_CONCRETE);
+    visual({mid, kCurbTop, 6.5f}, {b.x1 - 0.5f, kCurbTop + 0.012f, b.z0}, floor, MAT_CONCRETE);   // drive
+    buildCar({mid + (b.x1 - mid) * 0.5f, kCurbTop + 0.012f, b.z0 + 4.0f}, true, hexColor(0xF2F2F0), 0);
+    buildCar({mid + (b.x1 - mid) * 0.5f, kCurbTop + 0.012f, b.z0 + 10.5f}, true, hexColor(0x2B2D30), 1);
+    // Shrub bed and the sign on the lawn.
+    Rng r(4502);
+    for (float x = b.x0 + 0.8f; x < mid - 0.5f; x += 1.6f) buildBush({x, kCurbTop, fz - 0.6f}, 0.55f, false, r);
+    const glm::vec3 sc(b.x0 + 1.6f, kCurbTop + 0.45f, 8.6f);
+    solid(sc - glm::vec3(0.8f, 0.45f, 0.08f), sc + glm::vec3(0.8f, 0.35f, 0.08f), hexColor(0xF4F4F0), MAT_PAINT);
+    const float px = 0.06f, tw = textWidth("SSG", px) - px;
+    detailText(sc + glm::vec3(tw * 0.5f, 3.5f * px, -0.09f), {-1, 0, 0}, -UP, px, "SSG", hexColor(0x2D5DA8), MAT_UNLIT);   // read from the street
+}
+
+// 615: apartments with a brick ground floor, white siding above with red shutters, a
+// low gable roof and a gravel lot out front where the lawn would be (#14).
+void World::buildShutterApts(const OsmBuilding& b) {
+    const glm::vec4 brick = hexColor(0x9A5A48), siding = hexColor(0xEFEDE6), red = hexColor(0x8E2B2B), roof = hexColor(0x4F4A48);
+    const float H1 = kCurbTop + 2.9f, H2 = kCurbTop + 5.8f, fz = b.z1;   // front faces +z
+    solid({b.x0, kCurbTop, b.z0}, {b.x1, H1, b.z1}, brick, MAT_BRICK);
+    solid({b.x0, H1, b.z0}, {b.x1, H2, b.z1}, siding, MAT_SIDING);
+    mesh_.gableRoof({b.x0 - 0.3f, H2, b.z0 - 0.3f}, {b.x1 + 0.3f, H2, b.z1 + 0.3f}, 1.6f, false, roof, siding, MAT_SIDING);
+    collider({b.x0, H2, b.z0 + 2.0f}, {b.x1, H2 + 1.0f, b.z1 - 2.0f}, glm::vec3(roof), COL_SOLID);
+    for (float x = b.x0 + 1.6f; x < b.x1 - 1.0f; x += 3.2f) {
+        visual({x - 0.5f, H1 + 0.8f, fz}, {x + 0.5f, H1 + 2.3f, fz + 0.04f}, kGlass, MAT_GLASS);
+        for (float sg : {-1.0f, 1.0f})
+            visual({x + sg * 0.75f - 0.22f, H1 + 0.75f, fz}, {x + sg * 0.75f + 0.22f, H1 + 2.35f, fz + 0.06f}, red, MAT_WOOD);
+        visual({x - 0.5f, kCurbTop + 0.9f, fz}, {x + 0.5f, kCurbTop + 2.2f, fz + 0.04f}, kGlass, MAT_GLASS);
+    }
+    const float dx = (b.x0 + b.x1) * 0.5f;
+    visual({dx - 0.5f, kCurbTop, fz}, {dx + 0.5f, kCurbTop + 2.2f, fz + 0.05f}, hexColor(0x3A2A20), MAT_WOOD);
+    doors_.push_back({{dx, kCurbTop, fz + 0.4f}, "615", false});
+    // Gravel lot to the sidewalk, a silver SUV nosed in, a sign and the bins.
+    visual({b.x0 - 1.5f, kCurbTop, fz}, {b.x1 + 1.0f, kCurbTop + 0.012f, -6.5f}, hexColor(0xA59C8C), MAT_DIRT);
+    buildCar({b.x0 + 4.0f, kCurbTop + 0.012f, fz + 4.3f}, false, hexColor(0xA8ACB0), 1);
+    solid({b.x0 + 0.3f, kCurbTop, -8.2f}, {b.x0 + 0.38f, kCurbTop + 1.2f, -8.12f}, hexColor(0x6A6A6A), MAT_METAL);
+    buildSign({b.x0 + 0.34f, kCurbTop + 1.0f, -8.05f}, {0, 0, 1}, 0.5f, 0.45f, {"PRIVATE", "PARKING"}, hexColor(0xF4F4F0), hexColor(0x8E2B2B));
+    for (float x : {b.x0 + 1.0f, b.x0 + 1.8f}) {
+        solid({x - 0.33f, kCurbTop, fz + 0.4f}, {x + 0.33f, kCurbTop + 1.0f, fz + 1.05f}, hexColor(0x2A2B2D), MAT_PAINT);
+        visual({x - 0.36f, kCurbTop + 1.0f, fz + 0.37f}, {x + 0.36f, kCurbTop + 1.06f, fz + 1.08f}, hexColor(0x1C1D1F), MAT_PAINT);
+    }
+}
+
+void World::buildSpanishTownRdMid() {
+    Rng rng(4503);
+    // Utility poles and wires along the north strip, with a speed limit and NO PARKING
+    // sign in front of 501 (#2, #4, #21).
+    const float northStrip = -kHalf - 0.6f, southStrip = kHalf + 0.6f;
+    buildPoleLine(northStrip, {-341.0f, -313.0f, -286.0f, -264.0f, -236.0f, -207.0f, -178.0f, -153.0f}, {}, true);
+    {
+        const glm::vec3 base(-328.5f, kCurbTop, northStrip);
+        solid(base + glm::vec3(-0.04f, 0, -0.04f), base + glm::vec3(0.04f, 2.6f, 0.04f), hexColor(0x8A8D90), MAT_METAL, COL_SOLID | COL_NO_CAMERA);
+        buildSign(base + glm::vec3(0, 2.25f, 0.06f), {0, 0, 1}, 0.45f, 0.58f, {"SPEED", "LIMIT", "25"}, hexColor(0xF4F4F0), hexColor(0x111111));
+        buildSign(base + glm::vec3(0, 1.6f, 0.06f), {0, 0, 1}, 0.45f, 0.58f, {"NO", "PARKING", "ANY TIME"}, hexColor(0xF4F4F0), hexColor(0xB3202A));
+    }
+    // OFFICER ON PATROL in front of 526 (#20).
+    {
+        const glm::vec3 base(-299.0f, kCurbTop, 8.2f);
+        solid(base + glm::vec3(-0.03f, 0, -0.03f), base + glm::vec3(0.03f, 1.6f, 0.03f), hexColor(0x8A8D90), MAT_METAL, COL_SOLID | COL_NO_CAMERA);
+        buildSign(base + glm::vec3(0, 1.35f, -0.05f), {0, 0, -1}, 0.4f, 0.5f, {"OFFICER", "ON", "PATROL"}, hexColor(0x2D4FA0), hexColor(0xF4F4F0));
+    }
+    // 604's roll-off dumpster full of old shingles on the front lawn (#5). Hollow, so
+    // the cat can drop in.
+    {
+        const float x0 = -248.6f, x1 = -242.6f, z0 = 7.4f, z1 = 9.8f, top = kCurbTop + 1.45f, t = 0.08f;
+        const glm::vec4 rust = hexColor(0x4A3B30), steel = hexColor(0x2C3236);
+        solid({x0, kCurbTop, z0}, {x1, kCurbTop + 0.2f, z1}, steel, MAT_METAL);
+        solid({x0, kCurbTop, z0}, {x1, top, z0 + t}, rust, MAT_METAL);
+        solid({x0, kCurbTop, z1 - t}, {x1, top, z1}, rust, MAT_METAL);
+        solid({x0, kCurbTop, z0}, {x0 + t, top, z1}, steel, MAT_METAL);
+        solid({x1 - t, kCurbTop, z0}, {x1, top, z1}, steel, MAT_METAL);
+        for (float x = x0 + 0.7f; x < x1; x += 1.1f)   // stiffening ribs
+            for (float z : {z0 - 0.06f, z1})
+                visual({x, kCurbTop + 0.2f, z}, {x + 0.12f, top, z + 0.06f}, steel, MAT_METAL);
+        const glm::vec4 shingle = hexColor(0x6B4A36);
+        for (int i = 0; i < 9; ++i) {
+            const float x = rng.range(x0 + 0.5f, x1 - 1.4f), z = rng.range(z0 + 0.3f, z1 - 0.9f), y = kCurbTop + 0.25f + rng.range(0.0f, 0.9f);
+            visual({x, y, z}, {x + rng.range(0.6f, 1.2f), y + 0.05f, z + rng.range(0.4f, 0.7f)}, jitter(shingle, rng, 0.1f), MAT_WOOD);
+        }
+        solid({x0 + 0.3f, kCurbTop + 0.2f, z0 + 0.2f}, {x1 - 0.3f, kCurbTop + 0.7f, z1 - 0.2f}, hexColor(0x5B4334), MAT_WOOD);   // the load
+    }
+    // 612: low wooden fence with square posts, the bins at the walk (#6).
+    buildFence({-236.6f, kCurbTop, 7.1f}, {-233.4f, kCurbTop, 7.1f}, 0.75f, FENCE_PICKET, hexColor(0xA9784F));
+    buildFence({-231.0f, kCurbTop, 7.1f}, {-227.9f, kCurbTop, 7.1f}, 0.75f, FENCE_PICKET, hexColor(0xA9784F));
+    for (float x : {-236.0f, -235.2f}) {
+        solid({x - 0.33f, kCurbTop, 7.5f}, {x + 0.33f, kCurbTop + 1.0f, 8.15f}, hexColor(0x3A3C3F), MAT_PAINT);
+        visual({x - 0.36f, kCurbTop + 1.0f, 7.47f}, {x + 0.36f, kCurbTop + 1.06f, 8.18f}, hexColor(0x2A2B2D), MAT_PAINT);
+    }
+    // The lawn between 615 and 657 with its big trees (#13), and the oak in front of 650 (#9).
+    buildLiveOak({-196.0f, kCurbTop, -24.0f}, 1.25f, rng);
+    buildLiveOak({-186.0f, kCurbTop, -36.0f}, 1.0f, rng);
+    buildCrapeMyrtle({-191.0f, kCurbTop, -12.0f}, rng);
+    // 657's white stucco planters stepping down to the walk (#12, #13).
+    for (int i = 0; i < 2; ++i) {
+        const float z = -7.0f - 1.3f * float(i), y = kCurbTop + 0.35f + 0.3f * float(i);
+        solid({-180.3f, kCurbTop, z - 0.25f}, {-165.2f, y, z}, hexColor(0xF1ECE0), MAT_CONCRETE);
+        visual({-180.2f, y, z - 1.1f}, {-165.3f, y + 0.02f, z - 0.25f}, hexColor(0x4E3A2A), MAT_DIRT);
+        for (float x = -179.3f; x < -166.0f; x += 1.5f) buildBush({x, y, z - 0.7f}, 0.4f, i == 1 && x > -175.0f, rng);
+    }
+    // A yellow pedestrian-crossing sign at N 7th (#10, #11).
+    {
+        const glm::vec3 base(-151.5f, kCurbTop, southStrip + 0.2f);
+        solid(base + glm::vec3(-0.03f, 0, -0.03f), base + glm::vec3(0.03f, 2.4f, 0.03f), hexColor(0x8A8D90), MAT_METAL, COL_SOLID | COL_NO_CAMERA);
+        const glm::vec3 c = base + glm::vec3(0.05f, 2.05f, 0);
+        mesh_.quad(c + glm::vec3(0.01f, 0.38f, 0), c + glm::vec3(0.01f, 0, 0.38f), c + glm::vec3(0.01f, -0.38f, 0), c + glm::vec3(0.01f, 0, -0.38f), hexColor(0xF2C230), MAT_FLAT);
+        visual(c + glm::vec3(0.012f, -0.18f, -0.04f), c + glm::vec3(0.02f, 0.18f, 0.04f), hexColor(0x111111), MAT_FLAT);
+    }
 }
 
 } // namespace catops
