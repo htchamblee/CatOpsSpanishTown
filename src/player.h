@@ -67,11 +67,23 @@ public:
     void reset(const glm::vec3& pos, float yaw);
     void update(float dt, float time, const PlayerInput& in, World& world);
 
+    // Dirt bike (bike.h). While riding, the bike drives and the cat sits on it: ride() replaces
+    // update() each step. root/lean/pitch place her on the seat; vel and groundY come from the bike.
+    void ride(float dt, float time, const glm::vec3& root, float bikeYaw, float lean, float pitch,
+              const glm::vec3& bikeVel, float bikeGroundY, const World& world);
+    // Hop off to 'at' (feet position), facing yaw.
+    void dismount(const glm::vec3& at, float facing);
+
     // Actions (return false if the cat is busy / airborne)
     bool startSmoking();
     bool startScratching();
     bool startPicking(const glm::vec3& doorPos);
     bool canAct() const;
+    // Claw swat (left click): plays the swat animation, alternating paws.
+    void startSwat();
+    bool swatting() const { return swatTime_ < kSwatDuration; }
+    float swatProgress() const { return swatTime_ / kSwatDuration; }
+    static constexpr float kSwatDuration = 0.32f;
     // Sprint toggle is on AND the cat is actually running (not standing, not crouched).
     bool isSprinting() const { return sprinting && speedNow_ > 0.1f && !crouching; }
     void applyGrime(Grime g);
@@ -92,7 +104,7 @@ public:
     glm::vec3 pos{0.0f}, vel{0.0f};
     float yaw = 0.0f;
     bool grounded = true, crouching = false, crouchToggled = false, sprinting = false;
-    bool climbing = false, wallPress = false;
+    bool climbing = false, wallPress = false, riding = false;
     float height = kStandH;
     float groundY = 0.0f;        // support height below the cat (for the blob shadow)
     float noise = 0.0f;          // 0..1 - FUTURE(AI): feeds hearing checks
@@ -112,6 +124,7 @@ public:
     static constexpr float kPickDuration = 2.2f;
 
 private:
+    void tickTimers(float dt, float time);   // buffs, grime, cooldowns, one-frame events
     void updateAction(float dt, const PlayerInput& in);
     void updateClimb(float dt, const PlayerInput& in, const World& world);
     void moveAndCollide(float dt, const glm::vec2& wish, const World& world);
@@ -127,10 +140,12 @@ private:
     float gaitPhase_ = 0.0f, speedNow_ = 0.0f;
     float time_ = 0.0f;
     float landNoise_ = 0.0f;
+    float rideLean_ = 0.0f, ridePitch_ = 0.0f;
+    float swatTime_ = 1e9f;          // time since the last swat started
+    float swatSide_ = -1.0f;         // which front paw swats next flips each time
     bool shiftHeld_ = false;  // shift key state from previous frame (edge detect)
     float lungeSpeed_ = 0.0f; // temporary speed boost when lunging out of crouch
     bool crouchSuppressed_ = false;  // lunged while Ctrl held: ignore Ctrl until released
-    float stillTimer_ = 0.0f;        // how long there has been no move input (auto-cancels sprint)
     glm::vec3 visualOffset_{0.0f};   // smooths discontinuities (step-ups, mantles)
 };
 

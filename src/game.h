@@ -14,6 +14,8 @@
 
 #include "camera.h"
 #include "effects.h"
+#include "bike.h"
+#include "cats.h"
 #include "npc.h"
 #include "input.h"
 #include "inventory.h"
@@ -38,6 +40,7 @@ struct Options {
     float spawnX = 0.0f, spawnZ = 0.0f, spawnYawDeg = 0.0f;
     int maxParticles = 2000; // 0 = default cap, reduces particle pool for low-resource mode
     float startTime = -1.0f; // dev: time of day to start at (0 midnight, 0.5 noon); < 0 = default
+    bool startOnBike = false; // dev: --bike starts astride the dirt bike
 };
 
 enum class GameState { Playing /*, FUTURE: AdoptionEscape, Cutscene, Paused */ };
@@ -53,6 +56,7 @@ private:
     void say(const std::string& msg);
     PlayerInput gatherInput(bool first);
     void demoScript(PlayerInput& in, bool first);
+    void toggleBike();
     ToolContext toolContext();
 
     static void onFramebufferResize(GLFWwindow* w, int, int);
@@ -69,6 +73,10 @@ private:
     Inventory inventory_;
     Effects effects_;
     NpcSystem npc_;
+    CatSystem cats_;
+    DirtBike bike_;
+    bool bikeUnlocked_ = true;     // FUTURE(SECRET): false until the player finds the bike
+    float exhaustAccum_ = 0.0f;
     GameState state_ = GameState::Playing;
 
     MeshBuilder dynOpaque_, dynTransparent_, ui_;

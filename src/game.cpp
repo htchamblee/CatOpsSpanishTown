@@ -74,6 +74,7 @@ int Game::run(const Options& opt) {
     dayTime_ = opt.demo ? 0.5f : 0.3f;   // start mid-morning (demo: frozen at noon)
     if (opt.startTime >= 0.0f) dayTime_ = std::fmod(opt.startTime, 1.0f);
     npc_.loadDogs(world_.dogs());
+    cats_.spawn(world_);
     effects_.setMaxParticles(opt_.maxParticles);
     renderer_.init(window_, opt.validation);
     renderer_.uploadScene(world_.scene());
@@ -87,8 +88,9 @@ int Game::run(const Options& opt) {
     }
     player_.reset(spawn, spawnYaw);
     camera_.yaw = spawnYaw + PI;
+    if (opt.startOnBike && bikeUnlocked_) toggleBike();
     say("N 8th Street, Spanish Town. Mom's out there somewhere. Stay feral.");
-    std::printf("[npc] dogs: %zu\n", npc_.count());
+    std::printf("[npc] dogs: %zu  cats: %zu\n", npc_.count(), cats_.count());
 
     double last = glfwGetTime(), fpsTimer = 0.0;
     long frames = 0, fpsFrames = 0;
@@ -162,7 +164,9 @@ void Game::demoScript(PlayerInput& in, bool first) {
     if (t < 2.5f) in.move.y = 1.0f;
     else if (t < 4.5f) { in.move.y = 1.0f; in.crouchHeld = true; }
     else if (t < 13.0f) { /* smoking */ }
-    else if (t < 15.5f) { in.move = {0.3f, 1.0f}; in.sprint = true; }
+    else if (t < 15.5f) { in.move = {0.3f, 1.0f}; in.sprint = true; }   // Shift: sprint on
+    else if (t < 15.6f) in.move.y = 0.6f;                                  // release Shift...
+    else if (t < 15.7f) { in.move.y = 0.6f; in.sprint = true; }           // ...and tap it again: sprint off
     else if (t < 17.0f) in.move.y = 0.6f;
     camera_.yaw += (t > 4.5f && t < 13.0f ? 0.25f : 0.0f) * kFixedStep;   // slow orbit while smoking
 
@@ -175,6 +179,31 @@ void Game::demoScript(PlayerInput& in, bool first) {
     else if (at(3, 17.0f)) { while (inventory_.current().id != ToolId::Grime) inventory_.cycle(1); ++demoStep_; inventory_.useCurrent(ctx); }
     else if (at(4, 18.0f)) { inventory_.useCurrent(ctx); ++demoStep_; }   // soot
     else if (at(5, 19.0f)) { while (inventory_.current().id != ToolId::Catnip) inventory_.cycle(1); inventory_.useCurrent(ctx); ++demoStep_; }
+}
+
+// The dirt bike (B): hop off where you are, climb back on when close, or summon it.
+void Game::toggleBike() {
+    if (bike_.ridden) {
+        if (!bike_.grounded) return;
+        bike_.ridden = false;
+        bike_.speed = 0.0f;   // she hits the brake and puts the stand down
+        glm::vec3 right(-std::cos(bike_.yaw), 0.0f, std::sin(bike_.yaw));
+        glm::vec2 p(bike_.pos.x + right.x * 0.42f, bike_.pos.z + right.z * 0.42f);
+        world_.resolveCircle(p, 0.13f, bike_.pos.y + 0.22f, bike_.pos.y + 0.28f, nullptr);
+        player_.dismount({p.x, world_.supportHeight(p, 0.1f, bike_.pos.y + 0.22f), p.y}, bike_.yaw);
+        say("You kick the stand down and hop off.");
+        return;
+    }
+    if (!player_.canAct()) return;
+    glm::vec2 d(bike_.pos.x - player_.pos.x, bike_.pos.z - player_.pos.z);
+    if (bike_.placed && glm::length(d) < 1.5f && std::fabs(bike_.pos.y - player_.pos.y) < 0.6f) {
+        bike_.ridden = true;
+        say("Back in the saddle.");
+    } else {
+        bike_.place(player_.pos, player_.yaw, world_);
+        bike_.ridden = true;
+        say("A cat-sized dirt bike. Don't ask where it came from. (W/S throttle, A/D steer, Shift boost, B hop off)");
+    }
 }
 
 void Game::update(float dt, bool first) {
@@ -196,21 +225,53 @@ void Game::update(float dt, bool first) {
         if (input_.pressed(GLFW_KEY_F)) inventory_.smoke(ctx);
     }
 
-    player_.update(dt, time_, in, world_);
+    // Dirt bike: B summons it and climbs on, B again hops off (it stays parked), B near it climbs back on.
+    if (first && !opt_.demo && bikeUnlocked_ && input_.pressed(GLFW_KEY_B)) toggleBike();
+    if (bike_.ridden) {
+        BikeInput bi;
+        bi.throttle = in.move.y;
+        bi.steer = in.move.x;
+        bi.boost = in.sprint;
+        bi.jump = in.jump;
+        bike_.update(dt, bi, world_);
+        player_.ride(dt, time_, bike_.riderRoot(), bike_.yaw, bike_.lean, bike_.pitch, bike_.velocity(), bike_.pos.y, world_);
+        if (bike_.landSpeed > 4.0f) effects_.dustBurst(bike_.pos, glm::vec3(0.6f, 0.56f, 0.48f));
+    } else {
+        if (bike_.placed) bike_.update(dt, BikeInput{}, world_);   // parked (or coasting to a stop)
+        player_.update(dt, time_, in, world_);
+    }
     inventory_.update(dt, ctx);
     npc_.update(dt, player_.pos, world_);
     npc_.reactToCat(player_.pos, glm::length(player_.vel), player_.noise);
+    cats_.update(dt, player_.pos, player_.vis.value, player_.noise, glm::length(glm::vec2(player_.vel.x, player_.vel.z)),
+                 npc_.dogs(), world_);
+    for (const CatEvent& e : cats_.takeEvents()) {
+        switch (e.kind) {
+        case CatEvent::Greeted: say(e.name + " trills and bumps heads with you."); break;
+        case CatEvent::Hissed: say(e.name + " puffs up and hisses. This is his turf."); break;
+        case CatEvent::Yowled: say(e.name + " yowls and bolts. Rude."); break;
+        case CatEvent::SwattedYou:
+            say(e.name + " swats you across the ear!");
+            player_.vel.x += e.push.x;
+            player_.vel.z += e.push.y;
+            player_.addAdrenaline(8.0f);
+            effects_.dustBurst(player_.pos + glm::vec3(0, 0.2f, 0), glm::vec3(0.75f, 0.7f, 0.62f));
+            break;
+        }
+    }
 
     // Left-click basic attack: claw swipe in a 90-degree arc in front of the cat.
     // The click that recaptures the mouse after Esc is not an attack.
     if (first && !clickConsumed_ && input_.captured() && input_.mousePressed(GLFW_MOUSE_BUTTON_LEFT) &&
         player_.attackCooldown_ <= 0.0f && player_.canAct()) {
         player_.attackCooldown_ = 0.3f;
+        player_.startSwat();
         for (const DogHit& h : npc_.checkAttack(player_.pos, player_.yaw, player_.stats.attackMult)) {
             effects_.showDamage(h.pos, h.damage);
             effects_.dustBurst(h.pos - glm::vec3(0, 0.4f, 0), glm::vec3(0.9f, 0.4f, 0.15f));
             if (h.routed) say("The dog yelps and bolts. Nobody messes with the feral of 8th Street.");
         }
+        cats_.swattedBy(player_.pos, player_.yaw);
     }
 
     pendingLight_ |= player_.evLightUp;
@@ -220,6 +281,17 @@ void Game::update(float dt, bool first) {
     effects_.update(dt, world_);
 
     // Camera framing depends on what the cat is doing.
+    if (player_.riding) {
+        // Swing round behind the bike once it's moving; the mouse can still look around.
+        float spd = std::fabs(bike_.speed);
+        float want = bike_.yaw + (bike_.speed < -0.5f ? 0.0f : PI);
+        float d = std::remainder(want - camera_.yaw, 2.0f * PI);
+        camera_.yaw += d * (1.0f - std::exp(-dt * 2.2f * std::clamp(spd / 5.0f, 0.0f, 1.0f)));
+        glm::vec3 f(bike_.pos.x, bike_.visY + 0.55f, bike_.pos.z);
+        camera_.update(dt, f, 2.0f + std::min(spd, 30.0f) * 0.035f, world_);
+        messageTimer_ = std::max(0.0f, messageTimer_ - dt);
+        return;
+    }
     float dist = 1.9f;
     if (player_.action == Action::Smoking) dist = 1.35f;
     else if (player_.climbing) dist = 2.3f;
@@ -238,6 +310,7 @@ void Game::update(float dt, bool first) {
 void Game::render(float frameDt) {
     dynOpaque_.clear();
     npc_.buildOpaque(dynOpaque_, time_);
+    cats_.buildOpaque(dynOpaque_, time_, camera_.position());
     dynTransparent_.clear();
     ui_.clear();
 
@@ -247,6 +320,13 @@ void Game::render(float frameDt) {
 
     CatPose pose = player_.pose();
     CatAttachments att = buildCatMesh(dynOpaque_, pose);
+    if (bike_.placed) {
+        bike_.buildMesh(dynOpaque_);
+        if (bike_.ridden) {   // two-stroke smoke, thicker on the throttle
+            exhaustAccum_ += frameDt * (3.0f + 25.0f * bike_.throttleNow);
+            while (exhaustAccum_ >= 1.0f) { effects_.smokeWisp(bike_.exhaustTip()); exhaustAccum_ -= 1.0f; }
+        }
+    }
     glm::vec3 catFwd(std::sin(player_.yaw), 0.0f, std::cos(player_.yaw));
 
     // Scratching post prop materialises while in use (the cat travels light... ish).
@@ -278,7 +358,14 @@ void Game::render(float frameDt) {
         float above = std::max(0.0f, pose.pos.y - player_.groundY);
         float s = 0.22f * (1.0f - std::min(above, 2.0f) * 0.3f);
         glm::vec3 c(pose.pos.x, player_.groundY + 0.012f, pose.pos.z);
-        dynTransparent_.billboard(c, {1, 0, 0}, {0, 0, 1}, s, {0, 0, 0, 0.5f}, MAT_SHADOW);
+        if (!player_.riding) dynTransparent_.billboard(c, {1, 0, 0}, {0, 0, 1}, s, {0, 0, 0, 0.5f}, MAT_SHADOW);
+        if (bike_.placed) {
+            float g = world_.supportHeight({bike_.pos.x, bike_.pos.z}, 0.15f, bike_.pos.y + 0.05f);
+            for (float t : {-0.2f, 0.0f, 0.2f})
+                dynTransparent_.billboard(glm::vec3(bike_.pos.x, g + 0.012f, bike_.pos.z) + bike_.forward() * t, {1, 0, 0}, {0, 0, 1},
+                                          0.15f, {0, 0, 0, 0.4f}, MAT_SHADOW);
+        }
+        cats_.buildShadows(dynTransparent_, camera_.position());
         for (const ToyMouse& m : effects_.mice()) {
             float g = world_.supportHeight({m.pos.x, m.pos.z}, 0.03f, m.pos.y + 0.01f);
             dynTransparent_.billboard({m.pos.x, g + 0.012f, m.pos.z}, {1, 0, 0}, {0, 0, 1}, 0.06f, {0, 0, 0, 0.4f}, MAT_SHADOW);
@@ -338,7 +425,8 @@ void Game::buildOverlay(MeshBuilder& ui) {
     lines.push_back({buf, dim});
 
     std::string st;
-    if (p.climbing) st = "CLIMBING";
+    if (p.riding) { std::snprintf(buf, sizeof buf, "RIDING %.0f KM/H", std::fabs(bike_.speed) * 3.6f); st = buf; }
+    else if (p.climbing) st = "CLIMBING";
     else if (p.action == Action::Smoking) st = "SMOKING";
     else if (p.action == Action::Scratching) st = "SCRATCHING";
     else if (p.action == Action::Picking) st = "PICKING LOCK";
@@ -346,6 +434,7 @@ void Game::buildOverlay(MeshBuilder& ui) {
     else if (p.isSprinting()) st = "SPRINTING";
     else if (p.crouching) st = glm::length(glm::vec2(p.vel.x, p.vel.z)) > 0.1f ? "SNEAKING" : "CROUCHED";
     else st = glm::length(glm::vec2(p.vel.x, p.vel.z)) > 0.1f ? "WALKING" : "IDLE";
+    if (p.sprinting && !p.isSprinting() && !p.crouching) st += " | SPRINT ON";
     if (p.wallPress) st += " | AGAINST WALL";
     if (p.vis.underCover) st += " | UNDER COVER";
     if (p.vis.inTallGrass) st += " | TALL GRASS";

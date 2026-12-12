@@ -63,11 +63,12 @@ void Player::reset(const glm::vec3& p, float y) {
     grounded = true;
     climbing = wallPress = false;
     sprinting = crouching = crouchToggled = crouchSuppressed_ = false;
-    lungeSpeed_ = stillTimer_ = 0.0f;
+    lungeSpeed_ = 0.0f;
+    swatTime_ = 1e9f;
     action = Action::None;
 }
 
-bool Player::canAct() const { return action == Action::None && grounded && !climbing; }
+bool Player::canAct() const { return action == Action::None && grounded && !climbing && !riding; }
 
 bool Player::startSmoking() {
     if (!canAct()) return false;
@@ -93,10 +94,15 @@ void Player::applyGrime(Grime g) {
     buffs.grime = g;
     buffs.grimeTime = Buffs::kGrimeDuration;
 }
+void Player::startSwat() {
+    swatTime_ = 0.0f;
+    swatSide_ = -swatSide_;
+}
+
 void Player::addAdrenaline(float a) { stats.adrenaline = std::clamp(stats.adrenaline + a, 0.0f, 100.0f); }
 
 // ============================================================================
-void Player::update(float dt, float time, const PlayerInput& in, World& world) {
+void Player::tickTimers(float dt, float time) {
     evLightUp = evExhale = evFinishedSmoke = evFinishedScratch = evFinishedPick = evLanded = false;
     evLandSpeed = 0.0f;
     time_ = time;
@@ -110,8 +116,45 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
     }
     // Attack cooldown decay.
     attackCooldown_ = std::max(0.0f, attackCooldown_ - dt);
+    swatTime_ += dt;
     float grimeAmt = buffs.grime == Grime::None ? 0.0f : std::clamp(buffs.grimeTime / 15.0f, 0.0f, 1.0f) * 0.9f;
     furNow = glm::mix(furBase, grimeColor(buffs.grime), grimeAmt);
+}
+
+void Player::ride(float dt, float time, const glm::vec3& root, float bikeYaw, float lean, float pitch,
+                  const glm::vec3& bikeVel, float bikeGroundY, const World& world) {
+    tickTimers(dt, time);
+    riding = true;
+    pos = root;
+    yaw = bikeYaw;
+    vel = bikeVel;
+    rideLean_ = lean;
+    ridePitch_ = pitch;
+    groundY = bikeGroundY;
+    grounded = true;
+    crouching = crouchToggled = climbing = wallPress = sprinting = false;
+    action = Action::None;
+    height = kStandH;
+    speedNow_ = glm::length(glm::vec2(bikeVel.x, bikeVel.z));
+    visualOffset_ = glm::vec3(0.0f);
+    updateStats(dt);
+    updateVisibility(world);
+    noise = 1.0f;   // a two-stroke is not subtle
+}
+
+void Player::dismount(const glm::vec3& at, float facing) {
+    riding = false;
+    pos = at;
+    yaw = facing;
+    vel = glm::vec3(0.0f);
+    grounded = true;
+    rideLean_ = ridePitch_ = 0.0f;
+    speedNow_ = 0.0f;
+}
+
+void Player::update(float dt, float time, const PlayerInput& in, World& world) {
+    tickTimers(dt, time);
+    riding = false;
 
     // Crouch: Ctrl = hold, C = toggle. Forced while something is overhead (under a car).
     if (in.crouchToggle) crouchToggled = !crouchToggled;
@@ -137,6 +180,24 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
         sprinting = false;
     }
 
+    // Shift toggles sprint. It stays on (walking, standing still, climbing, smoking...) until Shift is
+    // pressed again or the cat crouches. Shift while crouched is a lunge out of the crouch into a sprint.
+    bool shiftDown = in.sprint;
+    if (shiftDown && !shiftHeld_) {
+        if (crouching && !blocked && action == Action::None && !climbing) {
+            crouchToggled = false;
+            crouchSuppressed_ = in.crouchHeld;
+            crouching = false;
+            height = kStandH;
+            sprinting = true;
+            lungeSpeed_ = 8.0f;
+        } else if (!crouching) {
+            sprinting = !sprinting;
+        }
+        // Under a car or porch (blocked): no room to lunge; stay crouched.
+    }
+    shiftHeld_ = shiftDown;
+
     glm::vec2 wish(0.0f);
     if (action != Action::None) {
         updateAction(dt, in);
@@ -148,26 +209,6 @@ void Player::update(float dt, float time, const PlayerInput& in, World& world) {
         glm::vec2 f(in.camForward.x, in.camForward.z), r(in.camRight.x, in.camRight.z);
         wish = f * in.move.y + r * in.move.x;
         if (glm::length(wish) > 1.0f) wish = glm::normalize(wish);
-        // Shift press edge: toggle sprinting only when shift goes from not-held to held.
-        bool shiftDown = in.sprint;
-        if (shiftDown && !shiftHeld_) {
-            if (crouching && !blocked) {
-                // Lunge: clear crouch (toggle or held Ctrl), start sprinting with a speed burst.
-                crouchToggled = false;
-                crouchSuppressed_ = in.crouchHeld;
-                crouching = false;
-                height = kStandH;
-                sprinting = true;
-                lungeSpeed_ = 8.0f;
-            } else if (!crouching) {
-                sprinting = !sprinting;
-            }
-            // Under a car or porch (blocked): no room to lunge; stay crouched.
-        }
-        shiftHeld_ = shiftDown;
-        // Sprint is a toggle, but it switches itself off once the cat stops moving.
-        stillTimer_ = glm::length(wish) < 0.1f ? stillTimer_ + dt : 0.0f;
-        if (stillTimer_ > 0.25f) sprinting = false;
         if (in.jump && grounded) {
             // Space while pushing into a tree trunk = start climbing.
             glm::vec2 fwd = glm::length(wish) > 0.1f ? glm::normalize(wish) : glm::vec2(std::sin(yaw), std::cos(yaw));
@@ -571,6 +612,20 @@ CatPose Player::pose() const {
     if (wallPress) { P.bodyRoll = 0.1f; P.earsBack = 0.7f; P.headYaw = 0.0f; }
     P.blink = std::fmod(t, 3.7f) < 0.12f ? 1.0f : 0.0f;
 
+    if (riding) {   // tucked in on the bike, ears back in the wind
+        P.ride = 1.0f;
+        P.rootRoll = rideLean_;
+        P.rootPitch = ridePitch_;
+        P.hipHeight = 0.165f;
+        P.bodyPitch = 0.12f;
+        P.stride = 0.0f;
+        P.headPitch = -0.05f;
+        P.headYaw = 0.0f;
+        P.earsBack = std::clamp(speedNow_ / 8.0f, 0.2f, 1.0f);
+        P.tailUp = 0.3f;
+        P.tailSway = 0.12f;
+        return P;
+    }
     const float T = actionTime;
     switch (action) {
     case Action::Smoking: {
@@ -604,6 +659,13 @@ CatPose Player::pose() const {
         P.earsBack = 0.3f;
         break;
     default: break;
+    }
+    if (swatting()) {
+        P.swat = std::max(swatProgress(), 1e-3f);
+        P.swatSide = swatSide_;
+        P.earsBack = std::max(P.earsBack, 0.85f * (1.0f - P.swat));
+        P.headPitch -= 0.12f * std::sin(P.swat * PI);    // eyes on the target
+        P.tailSway = 0.5f;
     }
     return P;
 }

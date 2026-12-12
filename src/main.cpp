@@ -21,6 +21,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--fullscreen")) opt.fullscreen = true;
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
         else if (!std::strcmp(argv[i], "--demo")) opt.demo = true;
+        else if (!std::strcmp(argv[i], "--bike")) opt.startOnBike = true;
         else if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) opt.maxFrames = std::atol(argv[++i]);
         else if (!std::strcmp(argv[i], "--spawn") && i + 3 < argc) {   // dev: --spawn X Z YAW_DEGREES (0 = facing south)
             opt.customSpawn = true;
@@ -32,7 +33,7 @@ int main(int argc, char** argv) {
             opt.startTime = float(std::atof(argv[++i]));
         }
         else if (!std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h")) {
-            std::printf("catops [--1080] [--fullscreen] [--validation] [--demo] [--frames N] [--spawn X Z YAW] [--time T] [--particles N]\n");
+            std::printf("catops [--1080] [--fullscreen] [--validation] [--demo] [--frames N] [--spawn X Z YAW] [--time T] [--bike] [--particles N]\n");
             return 0;
         } else {
             std::fprintf(stderr, "unknown option: %s\n", argv[i]);

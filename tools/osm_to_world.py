@@ -388,9 +388,9 @@ for g in (water.geoms if hasattr(water, 'geoms') else [water]):   # shoreline, w
         add_line(LineString(ring.coords).difference(roads), 0.0, 3, '')
 WALK = box(-615.0, -475.0, 90.0, -150.0)      # playable extent the lake colliders need to cover
 water_rects = []
-wc = water.buffer(-0.9).intersection(WALK).difference(roads.buffer(0.5))   # bridges stay open
+wc = water.buffer(-0.5).intersection(WALK).difference(roads.buffer(0.5))   # bridges stay open
 for g in (wc.geoms if hasattr(wc, 'geoms') else [wc]):
-    if g.geom_type == 'Polygon' and g.area > 20: water_rects.extend(rects_of(g, 1.5, 400, 2))
+    if g.geom_type == 'Polygon' and g.area > 20: water_rects.extend(rects_of(g, 0.75, 1600, 2))
 
 # Buildings and open areas of the grounds.
 cap_buildings, cap_rects = [], []

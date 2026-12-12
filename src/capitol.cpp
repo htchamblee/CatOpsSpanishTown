@@ -164,7 +164,7 @@ void World::buildCapitolGrounds() {
             for (float z : {a.z0 + 2.6f, a.z1 - 2.6f}) {   // nose-in rows along the lot's long side
                 if (d < 10.5f && z != a.z0 + 2.6f) continue;
                 for (float x = a.x0 + 1.4f; x < a.x1 - 1.3f; x += 2.8f)
-                    if (rng.chance(0.45f))
+                    if (rng.chance(0.45f) && clearOfGroundsBuildings(x, z, 2.8f))   // (some lots run up to the Capitol)
                         buildCar({x, kParkingY, z}, z > (a.z0 + a.z1) * 0.5f, hexColor(kCarPalette[size_t(rng.irange(0, 7))]),
                                  rng.irange(0, 2));
             }

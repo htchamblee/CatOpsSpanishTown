@@ -61,6 +61,7 @@ Ubuntu/Debian equivalent, for reference: `sudo apt install build-essential cmake
 | `--particles N` | cap the particle pool at N (default 2000; 200–500 for slow machines, 0 turns particles off) |
 | `--spawn X Z YAW` | dev: start at street coordinates X, Z (metres) facing YAW degrees (0 = south, 90 = east) |
 | `--time T` | dev: start at time of day T (0–1; 0 is midnight, 0.5 noon) |
+| `--bike` | dev: start on the dirt bike |
 | env `CATOPS_NO_VSYNC=1` | mailbox/immediate present mode instead of FIFO |
 
 ## Controls
@@ -69,18 +70,21 @@ Ubuntu/Debian equivalent, for reference: `sudo apt install build-essential cmake
 |---|---|
 | **W A S D** | move (relative to camera) |
 | **Mouse** | orbit camera |
-| **Shift** | toggle sprint (louder, more visible, builds adrenaline). It switches off when you stop moving. Pressed while crouched: **lunge** out of the crouch with a burst of speed. |
-| **Left click** | claw swipe at anything in a 90° arc up to 1.2 m in front of the cat |
+| **Shift** | toggle sprint (louder, more visible, builds adrenaline). It stays on until you press Shift again or crouch. Pressed while crouched: **lunge** out of the crouch with a burst of speed. |
+| **Left click** | claw swat (alternating paws) at anything in a 90° arc up to 1.2 m in front of the cat |
 | **Ctrl** (hold) / **C** (toggle) | sneak/crouch: slower, quieter, lower profile, fits under cars |
 | **Space** | jump. Pressed against a fence, porch edge or car, the cat clambers straight up onto it (up to about 1.15 m). Pressed against a tree trunk, she starts climbing. |
 | **E** | use the current tool |
 | **Q** / **mouse wheel** | cycle tools |
 | **F** | smoke a cigarette, whatever tool is selected |
+| **B** | dirt bike: summon it and hop on, hop off (it stays parked), or climb back on when you're next to it |
 | **F1** | toggle debug overlay |
 | **F2** | cycle cameras: chase → high orbit → near top-down map of the whole block |
 | **Esc** | release the mouse. Click to recapture, press Esc again to quit. |
 
 While climbing, **W/S** moves up and down the trunk, **A/D** circles it, and **Space** kicks off. Climbing to the top puts you in the fork of the live oak, which is hidden inside the canopy.
+
+**Dirt bike:** a cat-sized pit bike for getting around the map quickly, mostly for testing and inspecting the map. **W** is throttle, **S** brakes (and reverses once stopped), **A/D** steer, **Shift** boosts from 15 to 30 m/s, and **Space** hops. It rolls up curbs and single steps (even the Capitol's 48), and walls and the lake stop it. It is loud: dogs and skittish cats hear it coming. `Game::bikeUnlocked_` gates it, ready to become a secret unlock later.
 
 **Wall press:** walk or sneak into a tall wall, fence or car for a moment and the cat flattens against it. Movement then slides along the surface. Pull away to let go.
 
@@ -94,6 +98,8 @@ While climbing, **W/S** moves up and down the trunk, **A/D** circles it, and **S
 - The **vacant lot at 624** (east side, near North St) is mowed at the front and overgrown at the back. It has a FOR SALE sign and the developer's sign for "The Shoppes at Spanish Town".
 - Explore the back: **Bungalow Ln** behind the west-side houses (with its own cottages), and the back yards between the 8th and 9th Street houses. Low fences and gaps let you through; tall privacy fences don't.
 - Go beyond the block: cross **Spanish Town Rd** to the houses on Costello Ln and Lakeland Dr, follow **Lucilla Ln** west from Bungalow Ln to N 7th, or head over to **N 5th** with its big state office buildings and the Capitol Park Museum. `--spawn -144.7 40 0` drops you on N 7th.
+- Meet the neighbours: **Praline** (cream, friendly) hangs around the yards just south of the spawn. **Boudreaux** (big grey tabby) guards Bungalow Ln behind the west-side houses; don't get in his face.
+- Press **B** and take the dirt bike to the Capitol: north up N 8th to Lakeland Dr, west to N 5th, north to State Capitol Dr, then west and up the 48 front steps.
 - Head north-west to the **State Capitol**: cross State Capitol Dr, climb the 48 front steps, visit Huey Long's grave in the garden, or follow the paths through the oaks to the Capitol Lake shore. `--spawn -490 -150 180` stands in the garden facing the Capitol; add `--time 0.02` to see the grounds lit at night.
 - **Dirt/Soot/Ash:** soot makes you near-invisible against asphalt and shadows, ash matches the sidewalks, dirt matches fences and bark. Watch the CAMO % in the overlay.
 - **Hairpin:** walk up a porch to a front door and press E.
@@ -123,6 +129,13 @@ Noise runs from 0 to 1: sneak ≈ 0.08, walk ≈ 0.3, sprint 0.9, hard landings 
 
 - **Dogs.** Two neighbourhood dogs guard the porches of W-05 (tan shepherd mix) and W-08 (black lab mix). They pace their porch, sniff, and bark at the cat when she comes within about 5 m. They bolt if she sprints past close by or makes a lot of noise. They're too big to follow her under porches or cars. After running off, they walk back home up the front steps.
 - **Combat.** Left click swipes at dogs in front of the cat. Damage is 10 × the attack stat × the dog's armour, shown as a floating number. Each dog has 30 health; a hit makes it flee. At zero it's routed: it runs off, lies low for a while, then heals and goes home.
+- **Neighbourhood cats.** Eight grown cats live around the map, each with its own coat and temper. They wander near home, loaf, groom and nap.
+  - **Friendly** cats (Praline by the spawn, Beignet on N 7th, Choupi in the Capitol garden) come over, sit and bump heads with you, but a sprinting kitten scares them.
+  - **Skittish** ones (Marie Laveau in Seventh Street Park, Sazerac on Lucilla Ln, Gris-Gris in Veterans park) watch from a distance and bolt if you get close or loud.
+  - **Territorial** toms (Boudreaux on Bungalow Ln, Huey by the Long memorial) puff up and hiss, and swat you away if you get in their face.
+  - How far off they notice you depends on your visibility and noise, so sneaking up works.
+  - Swat a friendly cat and it bolts and holds a grudge for 30 s. Swat a tom and he swats straight back.
+  - All of them run from the dogs.
 - **Day and night.** A full day lasts 4 minutes, starting mid-morning (`--demo` is frozen at noon). Street lights come on at dusk: cobra heads on the utility poles of N 8th and N 7th, and lamp posts along the Capitol grounds' roads and paths.
 
 
@@ -167,6 +180,8 @@ src/cat_model.{h,cpp}            procedural low-poly cat and its animation poses
 src/inventory.{h,cpp}            tools and what they do
 src/effects.{h,cpp}              smoke/spark/dust particles, thrown toy mice, floating damage numbers
 src/npc.{h,cpp}                  the dogs: model, porch patrol, barking, fleeing, combat
+src/cats.{h,cpp}                 the neighbourhood cats: homes, tempers, wander/loaf/groom/nap, greet, hiss, swat, flee
+src/bike.{h,cpp}                 the cat-sized dirt bike: handling, collision, model
 ```
 
 Rendering notes:
@@ -286,7 +301,7 @@ The grounds north-west of Spanish Town come from the same extract, through the s
 
 - **The Capitol** sits on its OpenStreetMap footprint. It has a limestone base, wings and central block, a portico with four piers and bronze doors, and the 48 front steps (one per state in 1932) between stepped cheek walls with sculpture plinths. The tower rises in set-back stages to the octagonal lantern and cupola, about 137 m up. The steps are climbable; the building itself is solid.
 - **Grounds:** State Capitol Dr's loops in front of the Capitol, Capitol Access Rd, Capitol Lake Dr and the footpaths, with tree rows, park oaks, parking lots with cars, and lamp posts along the roads and paths. Huey P. Long's grave and statue stand in the garden south of the Capitol, and other memorials have plaques. Also on the grounds: the Old Arsenal powder magazine (museum sign, walled yard), the Pentagon Barracks and the Capitol Annex.
-- **Capitol Lake:** the water is triangulated from the lake polygons and has animated ripples. The shore has a riprap edge. The south shore is walkable from N 5th to the Capitol Lake Dr causeway. Water colliders keep the cat out of the lake.
+- **Capitol Lake:** the water is triangulated from the lake polygons and has animated ripples. The shore has a riprap edge. The south shore is walkable from N 5th to the Capitol Lake Dr causeway. Water colliders keep the cat out of the lake; she can't get more than about 1.5 m past the waterline.
 
 The playable area stops at a wall along Spanish Town Rd west of N 5th, at x = −612 (west of the Annex) and at z = −472 (north of the lake's south shore). The east wall runs along I-110.
 

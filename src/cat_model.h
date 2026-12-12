@@ -12,6 +12,9 @@ namespace catops {
 struct CatPose {
     glm::vec3 pos{0.0f};      // feet position (world)
     float yaw = 0.0f;         // facing; 0 = +z (south)
+    float scale = 1.0f;       // 1 = the kitten; grown cats are about 1.15-1.35
+    float rootRoll = 0.0f;    // tilt of the whole cat (riding a leaning bike)
+    float rootPitch = 0.0f;   // + = nose up
     float time = 0.0f;
 
     float hipHeight = 0.17f;  // body centre height above feet
@@ -34,6 +37,11 @@ struct CatPose {
     float headPitch = 0.0f;
     float headYaw = 0.0f;
     float pawRaise = 0.0f;    // right front paw to mouth
+    float swat = 0.0f;        // 0..1 progress through a claw swat (0 = not swatting)
+    float swatSide = 1.0f;    // +1 right front paw, -1 left
+    float ride = 0.0f;        // 0..1 astride the dirt bike: front paws on the grips, hind feet on the pegs
+    glm::vec3 rideGrip{0.1f, 0.185f, 0.2f};   // right-hand grip / peg in the root frame (x mirrored for the left)
+    glm::vec3 ridePeg{0.07f, -0.07f, 0.005f};
     float blink = 0.0f;       // 0..1 eyelids closed
 
     bool cigarette = false;
@@ -47,6 +55,7 @@ struct CatPose {
 
 struct CatAttachments {
     glm::vec3 head{0.0f}, mouth{0.0f}, cigTip{0.0f}, neck{0.0f}, frontPaw{0.0f};
+    glm::vec3 swatPaw{0.0f};   // the swatting paw (valid while CatPose::swat > 0)
 };
 
 CatAttachments buildCatMesh(MeshBuilder& mb, const CatPose& pose);

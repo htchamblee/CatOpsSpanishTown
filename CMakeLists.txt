@@ -74,6 +74,8 @@ add_executable(catops
     src/inventory.cpp
     src/effects.cpp
     src/npc.cpp
+    src/cats.cpp
+    src/bike.cpp
     src/scene.cpp
     src/neighborhood.cpp
     src/capitol.cpp)
