@@ -206,6 +206,7 @@ public:
     const std::vector<Box>& boxes() const { return boxes_; }
     // Every street-lamp head (point lights at night; the renderer picks the nearest few).
     const std::vector<glm::vec3>& lamps() const { return lamps_; }
+    const std::vector<Vertex>& glassVerts() const { return glass_.verts; }
     std::vector<Door>& doors() { return doors_; }
     glm::vec3 spawnPoint() const { return spawn_; }
     float spawnYaw() const { return spawnYaw_; }
@@ -337,6 +338,9 @@ private:
     void buildCarportOffice(const OsmBuilding& b);
     void buildShutterApts(const OsmBuilding& b);
     void buildSpanishTownRdEast();                    // Spanish Town Rd, N 7th to N 9th (west_end.cpp)
+    void buildCapitolGrocery(const OsmBuilding& b);   // the corner store at N 7th (grocery.cpp)
+    // See-through window glass: drawn each frame in the alpha-blended pass; the collider keeps the cat out.
+    void glassPane(const glm::vec3& mn, const glm::vec3& mx, bool collide = true);
     void buildScreenPorchHouse(const OsmBuilding& b); // 740 and its screened porch
     void buildLoggiaHouse(const OsmBuilding& b);      // 749
     void buildGarageHouse(const OsmBuilding& b);      // 825
@@ -393,6 +397,7 @@ private:
     void buildRibbon(const CapPath& p, float y, float halfWidth, const glm::vec4& color, int mat);
 
     MeshBuilder mesh_;
+    MeshBuilder glass_;   // transparent window panes (see glassPane)
     std::vector<MeshBuilder> protoMeshes_;
     std::vector<SceneInstance> instances_;
     StaticScene scene_;

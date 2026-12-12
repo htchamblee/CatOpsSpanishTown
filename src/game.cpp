@@ -376,6 +376,10 @@ void Game::render(float frameDt) {
         }
     }
     effects_.buildTransparent(dynTransparent_, camera_.position(), camRight, camUp);
+    {   // window glass (the Capitol Grocery's storefront...) after the rest of the blended pass
+        const auto& g = world_.glassVerts();
+        dynTransparent_.verts.insert(dynTransparent_.verts.end(), g.begin(), g.end());
+    }
     // Damage numbers as screen-space UI overlay.
     float dmgAspect = renderer_.height() > 0 ? float(renderer_.width()) / float(renderer_.height()) : 16.0f / 9.0f;
     effects_.buildDamageUI(ui_, camera_.projection(dmgAspect) * view, int(renderer_.width()), int(renderer_.height()));

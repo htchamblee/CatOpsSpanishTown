@@ -302,6 +302,7 @@ void World::blockGround(float x0, float x1, float z0, float z1, Edge w, Edge e, 
 // ============================================================================
 void World::build() {
     mesh_.clear();
+    glass_.clear();
     boxes_.clear();
     lamps_.clear();
     zones_.clear();

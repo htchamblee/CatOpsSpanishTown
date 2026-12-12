@@ -101,6 +101,7 @@ const OsmOverride kWalkOverrides[] = {
     {-217.0f, 25.0f, OsmStyle::Bungalow, 0xC4A27A, 0x5A4A42, PF_HIP | PF_PIERS, -1, 0, "618", 0},                        // tan Craftsman, deep porch (#7)
     {-192.0f, 25.0f, OsmStyle::Cottage, 0xF0EEE6, 0x55595F, PF_HIP, -1, 0, "640", 0},                                    // white, twin doors, brick walk (#8, #9)
     {-178.0f, 25.0f, OsmStyle::Bungalow, 0x8A6A4A, 0x4A4B50, PF_FRONTGABLE, -1, 0, "650", OX_BANANA},                   // brown, screened porch, flag (#8, #9)
+    {-132.0f, -18.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},                                                       // Capitol Grocery, NE corner of N 7th (grocery.cpp)
     // ---- Spanish Town Rd, N 7th to N 9th (29-frame walk, November 2025) ----
     // North side, west to east (the corner bar is in kStreetView).
     {-118.0f, -20.0f, OsmStyle::TwoStory, 0xF2F2EE, 0x4A4B50, PF_IRON, -1, 0, "715", 0},                                // white, two galleries, a flamingo (#2)
@@ -338,6 +339,7 @@ void World::buildNeighborhood() {
             else if (std::strcmp(b.label, "740") == 0) buildScreenPorchHouse(b);
             else if (std::strcmp(b.label, "749") == 0) buildLoggiaHouse(b);
             else if (std::strcmp(b.label, "825") == 0) buildGarageHouse(b);
+            else if (cz < 0.0f && cx > -138.0f && cx < -127.0f) buildCapitolGrocery(b);
             continue;
         }
         build();
