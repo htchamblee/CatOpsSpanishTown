@@ -1,6 +1,6 @@
 // cats.h - the neighbourhood's other cats: strays and porch cats that wander, loaf,
 // groom, nap, greet the kitten, watch her warily, or hiss and swat at her. When they're
-// hungry they go for Miss Odile's kibble piles (people.h) too.
+// hungry they go for Miss Maye's kibble piles (people.h) too.
 //
 // They reuse the player's cat model (cat_model.h) with their own coats and size.
 // FUTURE(AI): Mom is out here somewhere; she would be one of these.
@@ -43,7 +43,7 @@ struct NpcCat {
     float grudge = 0.0f;         // seconds a swatted friendly cat stays wary
     float chatCooldown = 0.0f;   // seconds before this cat triggers another HUD message
 
-    // Kibble (Miss Odile's piles): a hungry cat that smells one trots over and eats it.
+    // Kibble (Miss Maye's piles): a hungry cat that smells one trots over and eats it.
     float full = 0.0f;           // seconds until it's hungry again
     glm::vec2 foodAt{0.0f};      // the pile it's after (Eat)
     bool eating = false;         // there, head down in it
@@ -80,6 +80,10 @@ public:
     void update(float dt, const glm::vec3& catPos, float catVis, float catNoise, float catSpeed,
                 const std::vector<Dog>& dogs, std::vector<FoodPile>& food, const World& world);
 
+    // Miss Maye shakes the kibble bag: cats within radius wake up hungry (they still won't
+    // come if they're running from something or squaring up to the kitten).
+    void callToFood(const glm::vec3& at, float radius);
+
     // The kitten swats: cats within reach in a 90-degree arc react. Returns how many were hit.
     int swattedBy(const glm::vec3& catPos, float catYaw);
 
@@ -103,6 +107,7 @@ private:
     Move move_{glm::vec2(0.0f), 0.0f};   // think()'s chosen heading and speed for this step
     std::vector<NpcCat> cats_;
     std::vector<CatEvent> events_;
+    float eatChat_ = 0.0f;               // one "is wolfing down" message at a time, whoever's eating
 };
 
 } // namespace catops

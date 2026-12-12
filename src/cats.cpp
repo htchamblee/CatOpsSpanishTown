@@ -55,6 +55,24 @@ const CatSpec kCats[] = {
     {"ROUX", CatTemper::Territorial, -90.5f, -60.0f, 12.0f, 1.34f, 0x9A3E1C, 0xD08A5A, 0xE0B030},      // dark ginger tom, Costello Ln
     {"CHICORY", CatTemper::Skittish, 9.5f, -60.0f, 12.0f, 1.16f, 0x3A2A22, 0x5A4636, 0xD8A838},        // chocolate smoke, N 8th above Spanish Town Rd
     {"TASSO", CatTemper::Friendly, -135.0f, 210.0f, 12.0f, 1.2f, 0xD8C8B0, 0xEFE6D6, 0x4A90E0},         // seal-point mix, lower N 7th
+
+    // Colonies: a few strays sharing one patch, each keeping close to its own corner of it.
+    // Miss Maye's black cats, round her house at 721 N 8th (front yard, side yard, back yard).
+    {"CAFE NOIR", CatTemper::Friendly, -8.6f, 42.0f, 5.0f, 1.18f, 0x141416, 0x1E1E21, 0xE0B828},
+    {"MOLASSES", CatTemper::Friendly, -8.4f, 49.6f, 5.0f, 1.1f, 0x18161A, 0x242226, 0xD89830},
+    {"BAYOU", CatTemper::Skittish, -18.0f, 38.3f, 6.0f, 1.14f, 0x121214, 0x1C1C1E, 0x9CC848},
+    {"CAST IRON", CatTemper::Territorial, -30.0f, 45.0f, 7.0f, 1.36f, 0x101012, 0x1A1A1C, 0xE8C020},
+    {"BLACKBERRY", CatTemper::Skittish, -35.0f, 51.0f, 7.0f, 1.06f, 0x16141A, 0x201E24, 0xC87828},
+    // The Capitol Grocery's cats: behind the store and under the raised house next door.
+    {"PO-BOY", CatTemper::Friendly, -133.0f, -32.6f, 6.0f, 1.22f, 0xC8742E, 0xEBC48C, 0xD8B030},     // ginger
+    {"BOUDIN", CatTemper::Territorial, -124.8f, -24.5f, 6.0f, 1.38f, 0x6A5A4C, 0xA89480, 0xD0A030},   // grey-brown tabby tom
+    {"CRACKLIN", CatTemper::Skittish, -128.6f, -38.8f, 6.0f, 1.08f, 0x3E2A1E, 0xB07A4A, 0xE0B040},    // tortie
+    {"HUSHPUPPY", CatTemper::Friendly, -120.5f, -33.0f, 6.0f, 1.16f, 0xD8B888, 0xF2E6D0, 0x6AA8D8},   // buff
+    // The Capitol cats, in the shrubs along its east side and round the back.
+    {"KINGFISH", CatTemper::Territorial, -432.0f, -250.0f, 8.0f, 1.4f, 0x8A8C90, 0xD8D8D4, 0xE0B030}, // grey-and-white tom
+    {"FILIBUSTER", CatTemper::Friendly, -431.0f, -266.0f, 8.0f, 1.2f, 0xB8692C, 0xF0E0C8, 0xC8B040},  // orange-and-white
+    {"QUORUM", CatTemper::Skittish, -470.0f, -287.0f, 8.0f, 1.12f, 0x5C5650, 0x908A82, 0x98C858},     // smoke tabby
+    {"VETO", CatTemper::Skittish, -503.0f, -287.0f, 8.0f, 1.15f, 0x1A1A1C, 0xEFEDE8, 0xD8C030},       // tuxedo
 };
 
 // Index of the pile within r of p, or -1.
@@ -93,6 +111,15 @@ std::vector<glm::vec2> planPath(const World& w, glm::vec3 from, glm::vec2 to, fl
     g[size_t(start)] = 0.0f;
     y[size_t(start)] = from.y;
     open.push({h(start), start});
+    // Is a cell walkable from height yFrom? (Cached: a cell is tried once, from whichever side first.)
+    auto walkable = [&](int n, float yFrom) {
+        if (state[size_t(n)] == -1) return false;
+        if (state[size_t(n)] != 0) return true;
+        const glm::vec2 c = centre(n);
+        const float yn = w.supportHeight(c, 0.1f, yFrom + kStepUp);
+        if (yn < yFrom - 1.2f || !freeSpot(w, c, r, yn)) { state[size_t(n)] = -1; return false; }
+        return true;
+    };
     int expanded = 0;
     while (!open.empty() && expanded < 60000) {
         const int cur = open.top().second;
@@ -108,7 +135,7 @@ std::vector<glm::vec2> planPath(const World& w, glm::vec3 from, glm::vec2 to, fl
                 if ((dx == 0 && dz == 0) || nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
                 const int n = nz * W + nx;
                 if (state[size_t(n)] == 2 || state[size_t(n)] == -1) continue;
-                if (dx != 0 && dz != 0 && (state[size_t(cz * W + nx)] == -1 || state[size_t(nz * W + cx)] == -1)) continue;   // no corner cutting
+                if (dx != 0 && dz != 0 && (!walkable(cz * W + nx, y[size_t(cur)]) || !walkable(nz * W + cx, y[size_t(cur)]))) continue;   // no corner cutting
                 const glm::vec2 c = centre(n);
                 const float yc = y[size_t(cur)];
                 const float yn = w.supportHeight(c, 0.1f, yc + kStepUp);
@@ -116,6 +143,13 @@ std::vector<glm::vec2> planPath(const World& w, glm::vec3 from, glm::vec2 to, fl
                 if (state[size_t(n)] == 0 && !freeSpot(w, c, r, yn)) { state[size_t(n)] = -1; continue; }
                 const float ng = g[size_t(cur)] + (dx != 0 && dz != 0 ? 1.414f : 1.0f) * cell;
                 if (ng >= g[size_t(n)]) continue;
+                {   // and the step itself: thin fences can fall between two clear cell centres.
+                    // The first step goes from where the cat really is (its cell's centre may be
+                    // over a fence or up against a wall), with a little less clearance.
+                    const bool first = cur == start;
+                    const glm::vec2 mid = ((first ? glm::vec2(from.x, from.z) : centre(cur)) + c) * 0.5f;
+                    if (!freeSpot(w, mid, first ? r * 0.7f : r, w.supportHeight(mid, 0.1f, yc + kStepUp))) continue;
+                }
                 g[size_t(n)] = ng;
                 y[size_t(n)] = yn;
                 parent[size_t(n)] = cur;
@@ -228,7 +262,7 @@ void CatSystem::think(NpcCat& c, float dt, const glm::vec3& catPos, float catVis
     // Head for a far-off goal along a planned route; false if there's no way there.
     auto route = [&](glm::vec2 goal, glm::vec2& dir) -> bool {
         if (glm::length(goal - c.pathGoal) > 0.3f) {
-            c.path = planPath(world, c.pos, goal, 0.12f * c.scale);
+            c.path = planPath(world, c.pos, goal, 0.12f * c.scale + 0.05f);   // a little clearance
             c.pathIdx = 0;
             c.pathGoal = goal;
             if (c.path.empty()) return false;
@@ -341,7 +375,10 @@ void CatSystem::think(NpcCat& c, float dt, const glm::vec3& catPos, float catVis
             if (!c.eating) {
                 c.eating = true;
                 c.moodTimer = 60.0f;
-                if (dist < 25.0f && level && c.chatCooldown <= 0.0f) event(CatEvent::Eating);
+                if (dist < 25.0f && level && c.chatCooldown <= 0.0f && eatChat_ <= 0.0f) {
+                    event(CatEvent::Eating);
+                    eatChat_ = 15.0f;
+                }
             }
             move_ = {glm::vec2(0.0f), 0.0f};
             c.yaw = approachAngle(c.yaw, std::atan2(to.x, to.y), 5.0f * dt);
@@ -377,6 +414,7 @@ void CatSystem::think(NpcCat& c, float dt, const glm::vec3& catPos, float catVis
 
 void CatSystem::update(float dt, const glm::vec3& catPos, float catVis, float catNoise, float catSpeed,
                        const std::vector<Dog>& dogs, std::vector<FoodPile>& food, const World& world) {
+    eatChat_ -= dt;
     for (NpcCat& c : cats_) {
         // Hungry and at a loose end: go for the nearest pile no other cat is already after.
         c.full -= dt;
@@ -427,6 +465,16 @@ void CatSystem::update(float dt, const glm::vec3& catPos, float catVis, float ca
         to(c.groom, still && c.mood == CatMood::Groom ? 1.0f : 0.0f);
         to(c.bristle, c.mood == CatMood::Hiss ? 1.0f : 0.0f);
         to(c.chew, c.eating && still ? 1.0f : 0.0f);
+    }
+}
+
+void CatSystem::callToFood(const glm::vec3& at, float radius) {
+    for (NpcCat& c : cats_) {
+        if (glm::length(glm::vec2(c.pos.x - at.x, c.pos.z - at.z)) > radius || std::fabs(c.pos.y - at.y) > 2.0f) continue;
+        if (c.mood == CatMood::Flee || c.mood == CatMood::Hiss) continue;
+        c.full = 0.0f;
+        c.skipTimer = 0.0f;
+        if (c.mood == CatMood::Nap) { c.mood = CatMood::Loaf; c.moodTimer = 1.0f; }
     }
 }
 

@@ -9,7 +9,7 @@
 // and coax her over; get within reach and they try to scoop her up (she wriggles free).
 // Swat one and they yank their hand back and hurry off. Sprint past close and they jump.
 //
-// Miss Odile, who lives at 721 N 8th, comes out every morning with a bag of kibble and
+// Miss Maye, who lives at 721 N 8th, comes out every morning with a bag of kibble and
 // leaves a little pile every 20 m down the east sidewalk of N 8th for the strays, then
 // walks home up the other side. The kitten can eat the piles (they make her "well fed").
 #pragma once
@@ -62,10 +62,12 @@ struct FoodPile {
 };
 
 struct PersonEvent {
-    enum Kind { Coaxing, Scooped, Startled, Swatted, FeederOut, FeederHello, FeederSwatted, Ate } kind;
+    enum Kind { Coaxing, Scooped, Startled, Swatted, FeederOut, FeederHello, FeederSwatted, FeederPorch, Ate } kind;
     std::string desc;
     glm::vec2 push{0.0f};        // Scooped: shove for the kitten (m/s)
     float amount = 1.0f;         // Ate: how much of the pile was left
+    glm::vec3 at{0.0f};          // FeederPorch: where she's shaking the bag
+    bool heard = true;           // FeederPorch: the kitten is close enough to hear it
 };
 
 class PeopleSystem {
@@ -74,7 +76,7 @@ public:
     void init(const World& world);
 
     // daylight 0..1 sets how many people are out. catVis is Player::vis.value.
-    // dayTime is the 0..1 clock (0.5 = noon): Miss Odile goes out at 0.31 each morning.
+    // dayTime is the 0..1 clock (0.5 = noon): Miss Maye goes out at 0.31 each morning.
     void update(float dt, float daylight, float dayTime, const glm::vec3& catPos, float catVis, float catSpeed,
                 const glm::vec3& camPos, const glm::vec3& camForward, const World& world);
 
@@ -106,13 +108,13 @@ private:
     void buildPerson(MeshBuilder& mb, const Person& p) const;
     void stepFeeder(float dt, float dayTime, const glm::vec3& catPos, float catVis, const World& world);
 
-    // Miss Odile's round: out of 721's front door, across at Spanish Town Rd, down the
+    // Miss Maye's round: out of 721's front door, across at Spanish Town Rd, down the
     // east sidewalk dropping kibble, across at North St and home up the west side.
-    struct Waypoint { glm::vec2 p; bool drop; };
+    struct Waypoint { glm::vec2 p; bool drop; bool porch = false; };   // porch: feed her own cats in the front yard
     std::vector<Waypoint> route_;
     std::vector<FoodPile> food_;
     Person feeder_;
-    bool feederOut_ = false, feederGreeted_ = false;
+    bool feederOut_ = false, feederGreeted_ = false, feederPorch_ = false;
     size_t feederWp_ = 0;
     float feederDrop_ = 0.0f, lastDayTime_ = -1.0f, doorY_ = 0.0f;
     int day_ = 0, lastRoundDay_ = -1;

@@ -111,7 +111,7 @@ void PeopleSystem::init(const World& w) {
         }
     }
 
-    // Miss Odile's round from 721 N 8th (the one on N 8th; Lucilla Ln has a 721 too).
+    // Miss Maye's round from 721 N 8th (the one on N 8th; Lucilla Ln has a 721 too).
     route_.clear();
     food_.clear();
     feederOut_ = false;
@@ -128,7 +128,8 @@ void PeopleSystem::init(const World& w) {
         const glm::vec2 door(home->pos.x, home->pos.z);
         doorY_ = home->pos.y;
         route_.push_back({door, false});
-        route_.push_back({{west, door.y}, false});      // down the porch steps to the sidewalk
+        route_.push_back({{door.x + 3.0f, door.y}, false, true});   // down the steps: kibble for her own cats
+        route_.push_back({{west, door.y}, false});      // out the gate to the sidewalk
         route_.push_back({{west, strWalk}, false});     // up to the corner
         route_.push_back({{east, strWalk}, false});     // across at the crosswalk
         for (float z = strWalk + 10.0f; z < northWalk - 4.0f; z += 20.0f) route_.push_back({{east, z}, true});
@@ -139,7 +140,7 @@ void PeopleSystem::init(const World& w) {
     }
     Person& f = feeder_;
     f = Person();
-    f.desc = "Miss Odile";
+    f.desc = "Miss Maye";
     f.kind = PersonKind::Walker;
     f.walkSpeed = 1.1f;
     f.height = 1.63f;
@@ -503,7 +504,7 @@ int PeopleSystem::swattedBy(const glm::vec3& catPos, float catYaw) {
 }
 
 // ============================================================================
-// Miss Odile: out at 0.31 each morning (once a day), round the block, back indoors.
+// Miss Maye: out at 0.31 each morning (once a day), round the block, back indoors.
 void PeopleSystem::stepFeeder(float dt, float dayTime, const glm::vec3& catPos, float catVis, const World& world) {
     if (route_.size() < 2) return;
     if (lastDayTime_ >= 0.0f && dayTime < lastDayTime_ - 0.5f) ++day_;   // past midnight
@@ -513,6 +514,7 @@ void PeopleSystem::stepFeeder(float dt, float dayTime, const glm::vec3& catPos, 
         if (lastRoundDay_ == day_ || dayTime < 0.31f || dayTime > 0.45f) return;
         feederOut_ = true;
         feederGreeted_ = false;
+        feederPorch_ = false;
         lastRoundDay_ = day_;
         feederWp_ = 1;
         feederDrop_ = 0.0f;
@@ -546,15 +548,35 @@ void PeopleSystem::stepFeeder(float dt, float dayTime, const glm::vec3& catPos, 
         const float before = feederDrop_;
         feederDrop_ -= dt;
         if (before > 0.9f && feederDrop_ <= 0.9f) {
-            const glm::vec2 at = me + fwd * 0.4f + glm::vec2(0.3f, 0.0f);   // toward the yards, off the walking line
-            food_.push_back({{at.x, f.pos.y + 0.002f, at.y}, uint32_t(at.y * 977.0f) | 1u});
+            if (feederPorch_) {   // a handful either side of the front walk, one for each of her cats
+                const glm::vec2 spots[] = {{0.5f, -1.3f}, {-0.5f, -1.9f}, {0.5f, -2.6f}, {0.5f, 1.4f}, {-0.5f, 2.0f}};
+                for (const glm::vec2& s : spots) {
+                    const glm::vec2 at = me + s;
+                    bool there = false;
+                    for (const FoodPile& fp : food_) there |= glm::length(glm::vec2(fp.pos.x, fp.pos.z) - at) < 0.5f;
+                    const float y = world.supportHeight(at, 0.1f, f.pos.y + 0.3f);
+                    if (!there) food_.push_back({{at.x, y + 0.002f, at.y}, uint32_t(at.y * 977.0f + at.x * 131.0f) | 1u});
+                }
+            } else {
+                const glm::vec2 at = me + fwd * 0.4f + glm::vec2(0.3f, 0.0f);   // toward the yards, off the walking line
+                food_.push_back({{at.x, f.pos.y + 0.002f, at.y}, uint32_t(at.y * 977.0f) | 1u});
+            }
         }
     } else if (f.timer <= 0.0f) {
         const Waypoint& w = route_[feederWp_];
         const glm::vec2 d = w.p - me;
         const float L = glm::length(d);
         if (L < 0.3f) {
+            if (w.porch) {   // shake the bag: every cat in earshot comes running
+                feederDrop_ = 1.8f;
+                feederPorch_ = true;
+                PersonEvent e{PersonEvent::FeederPorch, f.desc, glm::vec2(0.0f)};
+                e.at = f.pos;
+                e.heard = glm::length(glm::vec2(catPos.x - f.pos.x, catPos.z - f.pos.z)) < 40.0f;
+                events_.push_back(e);
+            }
             if (w.drop) {
+                feederPorch_ = false;
                 bool already = false;   // yesterday's pile still uneaten
                 for (const FoodPile& fp : food_) already |= glm::length(glm::vec2(fp.pos.x, fp.pos.z) - w.p) < 4.0f;
                 if (!already) feederDrop_ = 1.8f;

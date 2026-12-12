@@ -265,9 +265,13 @@ void Game::update(float dt, bool first) {
         case PersonEvent::Coaxing: say(who + " crouches down: \"Here kitty-kitty!\""); break;
         case PersonEvent::Startled: say(who + " jumps out of your way. \"Whoa!\""); break;
         case PersonEvent::Swatted: say("\"Ow! Bad kitty!\" " + who + " hurries off."); break;
-        case PersonEvent::FeederOut: say("Miss Odile steps out of 721 with a bag of kibble for the strays."); break;
-        case PersonEvent::FeederHello: say("Miss Odile: \"Well, look at you, baby! Go on and eat, there's plenty.\""); break;
-        case PersonEvent::FeederSwatted: say("Miss Odile laughs: \"Feisty! Just like your mama.\""); break;
+        case PersonEvent::FeederOut: say("Miss Maye steps out of 721 with a bag of kibble for the strays."); break;
+        case PersonEvent::FeederHello: say("Miss Maye: \"Well, look at you, baby! Go on and eat, there's plenty.\""); break;
+        case PersonEvent::FeederPorch:
+            cats_.callToFood(e.at, 30.0f);
+            if (e.heard) say("Miss Maye shakes the kibble bag on her front walk. \"Come on, babies!\" Black cats come running.");
+            break;
+        case PersonEvent::FeederSwatted: say("Miss Maye laughs: \"Feisty! Just like your mama.\""); break;
         case PersonEvent::Ate:
             say("You wolf down a little pile of kibble. Belly full.");
             player_.buffs.fed = std::min(180.0f, player_.buffs.fed + 60.0f * std::max(e.amount, 0.25f));
@@ -286,7 +290,7 @@ void Game::update(float dt, bool first) {
         case CatEvent::Greeted: say(e.name + " trills and bumps heads with you."); break;
         case CatEvent::Hissed: say(e.name + " puffs up and hisses. This is his turf."); break;
         case CatEvent::Yowled: say(e.name + " yowls and bolts. Rude."); break;
-        case CatEvent::Eating: say(e.name + " is wolfing down Miss Odile's kibble."); break;
+        case CatEvent::Eating: say(e.name + " is wolfing down Miss Maye's kibble."); break;
         case CatEvent::SwattedYou:
             say(e.name + " swats you across the ear!");
             player_.vel.x += e.push.x;
