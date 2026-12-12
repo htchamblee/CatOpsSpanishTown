@@ -93,7 +93,7 @@ private:
     bool pendingLight_ = false, pendingExhale_ = false;
     float wispAccum_ = 0.0f, sparkleAccum_ = 0.0f;
     float demoTime_ = 0.0f;
-    float dayTime_ = 0.3f;  // 0..1 full day cycle (240 s real time); 0 = midnight, 0.5 = noon
+    float dayTime_ = 0.3f;  // 0..1 full day cycle (16 minutes real time); 0 = midnight, 0.5 = noon
     bool clickConsumed_ = false;   // this frame's left click recaptured the mouse
     bool grabHeld_ = false;        // the left button is still down from the click that grabbed the mouse
     int demoStep_ = 0;

@@ -16,7 +16,7 @@ namespace {
 const float PI = 3.14159265f;
 const glm::vec3 kSunDir = glm::normalize(glm::vec3(-0.45f, 0.78f, 0.42f));   // afternoon sun from the south-west
 const float kFog = 0.0016f;
-// Day/night cycle (full cycle = 240 real seconds).
+// Day/night cycle (full cycle = kDayLength real seconds).
 // Returns sun direction (y < 0 = below horizon = night) and sky color.
 static glm::vec3 computeSunDir(float dayTime) {
     float angle = dayTime * 2.0f * PI;
@@ -34,6 +34,7 @@ static glm::vec3 computeSkyColor(float dayTime) {
     return glm::mix(night, day, t);
 }
 const float kFixedStep = 1.0f / 120.0f;
+const float kDayLength = 960.0f;   // seconds of play per full day (16 minutes)
 } // namespace
 
 void Game::onFramebufferResize(GLFWwindow* w, int, int) {
@@ -214,7 +215,7 @@ void Game::update(float dt, bool first) {
     if (state_ != GameState::Playing) return;   // FUTURE(ADOPTION): AdoptionEscape / Cutscene states update here
     time_ += dt;
     if (opt_.demo) demoTime_ += dt;
-    if (!opt_.demo) dayTime_ = std::fmod(dayTime_ + dt / 240.0f, 1.0f);
+    if (!opt_.demo) dayTime_ = std::fmod(dayTime_ + dt / kDayLength, 1.0f);
     if (first) camera_.look(input_.mouseDelta());
 
     PlayerInput in = gatherInput(first);
@@ -254,7 +255,7 @@ void Game::update(float dt, bool first) {
     {   // people are out while the sun is well up
         const float elev = -std::cos(dayTime_ * 2.0f * PI);
         const float daylight = std::clamp((elev - 0.1f) / 0.3f, 0.0f, 1.0f);
-        people_.update(dt, daylight, player_.pos, player_.vis.value, glm::length(glm::vec2(player_.vel.x, player_.vel.z)),
+        people_.update(dt, daylight, dayTime_, player_.pos, player_.vis.value, glm::length(glm::vec2(player_.vel.x, player_.vel.z)),
                        camera_.position(), camera_.forward(), world_);
     }
     for (const PersonEvent& e : people_.takeEvents()) {
@@ -264,6 +265,13 @@ void Game::update(float dt, bool first) {
         case PersonEvent::Coaxing: say(who + " crouches down: \"Here kitty-kitty!\""); break;
         case PersonEvent::Startled: say(who + " jumps out of your way. \"Whoa!\""); break;
         case PersonEvent::Swatted: say("\"Ow! Bad kitty!\" " + who + " hurries off."); break;
+        case PersonEvent::FeederOut: say("Miss Odile steps out of 721 with a bag of kibble for the strays."); break;
+        case PersonEvent::FeederHello: say("Miss Odile: \"Well, look at you, baby! Go on and eat, there's plenty.\""); break;
+        case PersonEvent::FeederSwatted: say("Miss Odile laughs: \"Feisty! Just like your mama.\""); break;
+        case PersonEvent::Ate:
+            say("You wolf down a little pile of kibble. Belly full.");
+            player_.buffs.fed = std::min(180.0f, player_.buffs.fed + 60.0f);
+            break;
         case PersonEvent::Scooped:
             say(who + " scoops you up! You twist free and drop to the sidewalk.");
             player_.vel.x += e.push.x;
@@ -518,6 +526,7 @@ void Game::buildOverlay(MeshBuilder& ui) {
     std::string buffs = "BUFFS:";
     if (p.buffs.catnip > 0) { std::snprintf(buf, sizeof buf, " CATNIP %.0fS", p.buffs.catnip); buffs += buf; }
     if (p.buffs.cool > 0) { std::snprintf(buf, sizeof buf, " COOL %.0fS", p.buffs.cool); buffs += buf; }
+    if (p.buffs.fed > 0) { std::snprintf(buf, sizeof buf, " FED %.0fS", p.buffs.fed); buffs += buf; }
     if (p.buffs.grime != Grime::None) { std::snprintf(buf, sizeof buf, " FUR %s %.0fS", grimeName(p.buffs.grime), p.buffs.grimeTime); buffs += buf; }
     if (p.stats.storedAttackBonus > 0) { std::snprintf(buf, sizeof buf, " ATK BANK +%.2f", p.stats.storedAttackBonus); buffs += buf; }
     if (buffs.size() == 6) buffs += " NONE";

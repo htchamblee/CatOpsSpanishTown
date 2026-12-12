@@ -110,6 +110,7 @@ void Player::tickTimers(float dt, float time) {
     // Buffs / grime
     buffs.catnip = std::max(0.0f, buffs.catnip - dt);
     buffs.cool = std::max(0.0f, buffs.cool - dt);
+    buffs.fed = std::max(0.0f, buffs.fed - dt);
     if (buffs.grime != Grime::None) {
         buffs.grimeTime -= dt;
         if (buffs.grimeTime <= 0.0f) { buffs.grime = Grime::None; buffs.grimeTime = 0.0f; }
@@ -509,8 +510,9 @@ void Player::updateStats(float dt) {
 
     stats.speedMult = 0.85f + 0.35f * a / 100.0f;
     if (buffs.catnip > 0.0f) stats.speedMult *= 1.3f;
+    if (buffs.fed > 0.0f) stats.speedMult *= 1.1f;   // a full belly
     stats.attackMult = 1.0f + a / 200.0f + stats.storedAttackBonus + (buffs.catnip > 0.0f ? 0.5f : 0.0f) +
-                       (buffs.cool > 0.0f ? 0.05f : 0.0f);
+                       (buffs.cool > 0.0f ? 0.05f : 0.0f) + (buffs.fed > 0.0f ? 0.1f : 0.0f);
     stats.stealthMod = 1.0f + std::max(0.0f, a - 60.0f) / 100.0f * 0.75f;   // jittery when wired
     if (buffs.catnip > 0.0f) stats.stealthMod *= 1.3f;
     if (buffs.cool > 0.0f) stats.stealthMod *= 0.9f;                       // steady nerves

@@ -212,6 +212,7 @@ public:
     // Sidewalk centrelines of every street that has a sidewalk (people walk these).
     const std::vector<WalkLane>& walkLanes() const { return walkLanes_; }
     std::vector<Door>& doors() { return doors_; }
+    const std::vector<Door>& doors() const { return doors_; }
     glm::vec3 spawnPoint() const { return spawn_; }
     float spawnYaw() const { return spawnYaw_; }
 
@@ -330,8 +331,11 @@ private:
     void buildPavilion(const OsmBuilding& b);
     void buildFrontExtras(const Lot& lot, const HouseInfo& info, const HouseSpec& h, uint32_t extras, Rng& rng);
     void buildWalkLanes();
-    void buildPoleLine(float x, const std::vector<float>& zs, const std::vector<float>& lampZs = {}, bool eastWest = false);
-    void buildCobraHead(const glm::vec3& poleBase);   // street light on a pole, arm toward +x
+    void buildPoleLine(float x, const std::vector<float>& zs, const std::vector<float>& lampZs = {}, bool eastWest = false,
+                       glm::vec3 lampDir = glm::vec3(1, 0, 0));
+    void buildCobraHead(const glm::vec3& poleBase, glm::vec3 dir = glm::vec3(1, 0, 0));   // street light on a pole, arm toward dir
+    void buildStreetLight(const glm::vec3& base, glm::vec3 dir);   // galvanised pole with a cobra head
+    void buildStreetLamps();   // street lights down every street that hasn't got its own
     void buildLampPost(const glm::vec3& base);        // ornamental park lamp post
     void buildSeventhStreet();
     void buildFifthStreet();                          // N 5th from Street View (neighborhood.cpp)

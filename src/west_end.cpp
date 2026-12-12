@@ -451,7 +451,8 @@ void World::buildSpanishTownRdMid() {
     // Utility poles and wires along the north strip, with a speed limit and NO PARKING
     // sign in front of 501 (#2, #4, #21).
     const float northStrip = -kHalf - 0.6f, southStrip = kHalf + 0.6f;
-    buildPoleLine(northStrip, {-341.0f, -313.0f, -286.0f, -264.0f, -236.0f, -207.0f, -178.0f, -153.0f}, {}, true);
+    buildPoleLine(northStrip, {-341.0f, -313.0f, -286.0f, -264.0f, -236.0f, -207.0f, -178.0f, -153.0f},
+                  {-313.0f, -264.0f, -207.0f, -153.0f}, true, glm::vec3(0, 0, 1));
     {
         const glm::vec3 base(-328.5f, kCurbTop, northStrip);
         solid(base + glm::vec3(-0.04f, 0, -0.04f), base + glm::vec3(0.04f, 2.6f, 0.04f), hexColor(0x8A8D90), MAT_METAL, COL_SOLID | COL_NO_CAMERA);
@@ -769,7 +770,8 @@ void World::buildSpanishTownRdEast() {
     Rng rng(4603);
     const float northStrip = -kHalf - 0.6f, southStrip = kHalf + 0.6f;
     // Utility poles and wires down the south strip (#2, #6, #8, #12).
-    buildPoleLine(southStrip, {-139.0f, -112.0f, -84.0f, -58.0f, -26.0f, 24.0f, 50.0f, 71.0f}, {}, true);
+    buildPoleLine(southStrip, {-139.0f, -112.0f, -84.0f, -58.0f, -26.0f, 24.0f, 50.0f, 71.0f},
+                  {-112.0f, -58.0f, 24.0f, 71.0f}, true, glm::vec3(0, 0, -1));
     buildSign({50.0f, kCurbTop + 2.3f, southStrip - 0.18f}, {0, 0, -1}, 0.4f, 0.5f, {"OFFICER", "ON", "PATROL"}, hexColor(0x2D4FA0), hexColor(0xF4F4F0));
     // Bins out at the curb.
     auto bin = [&](float x, float z, uint32_t c) {

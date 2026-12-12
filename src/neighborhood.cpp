@@ -670,7 +670,7 @@ void World::buildPavilion(const OsmBuilding& b) {
 
 // Wooden utility poles with three sagging wires, like 8th's, and cobra-head lights on
 // the poles listed in lampZs.
-void World::buildPoleLine(float x, const std::vector<float>& zs, const std::vector<float>& lampZs, bool eastWest) {
+void World::buildPoleLine(float x, const std::vector<float>& zs, const std::vector<float>& lampZs, bool eastWest, glm::vec3 lampDir) {
     // eastWest: the poles stand at z = x, at each 'z' along x, cross-arms across the line.
     const glm::vec4 wood = hexColor(0x5E5143), wire = hexColor(0x1A1A1A);
     const float H = 10.0f;
@@ -694,7 +694,51 @@ void World::buildPoleLine(float x, const std::vector<float>& zs, const std::vect
                 }
             }
         prevEnds = ends;
-        if (std::find(lampZs.begin(), lampZs.end(), z) != lampZs.end()) buildCobraHead(b);
+        if (std::find(lampZs.begin(), lampZs.end(), z) != lampZs.end()) buildCobraHead(b, lampDir);
+    }
+}
+
+// A free-standing galvanised street-light pole with a cobra head out over the street.
+void World::buildStreetLight(const glm::vec3& base, glm::vec3 dir) {
+    const glm::vec4 metal = hexColor(0x9A9EA2);
+    mesh_.cylinder(glm::translate(glm::mat4(1.0f), base), 0.17f, 0.17f, 0.25f, kConcrete, MAT_CONCRETE, 8);   // footing
+    mesh_.cylinder(glm::translate(glm::mat4(1.0f), base + glm::vec3(0, 0.25f, 0)), 0.1f, 0.065f, kLampHeight - 0.05f, metal, MAT_METAL, 8);
+    collider(base - glm::vec3(0.12f, 0, 0.12f), base + glm::vec3(0.12f, kLampHeight, 0.12f), glm::vec3(metal), COL_SOLID);
+    buildCobraHead(base, dir);
+}
+
+// Street lights down every street with a grass strip that hasn't got its own lights:
+// one about every 36 m, on whichever side has room, clear of corners, driveways,
+// trees, poles and anything else standing in the strip.
+void World::buildStreetLamps() {
+    const float kGap = 36.0f;   // no closer than this to any other street light
+    std::vector<glm::vec3> placed = lamps_;
+    auto farFromLamps = [&](float x, float z) {
+        for (const glm::vec3& l : placed)
+            if ((l.x - x) * (l.x - x) + (l.z - z) * (l.z - z) < kGap * kGap) return false;
+        return true;
+    };
+    auto standClear = [&](float x, float z) {   // brute force: the grids aren't built yet
+        const float r = 0.45f;
+        for (const Box& b : boxes_)
+            if (b.mx.y > kCurbTop + 0.05f && b.mn.y < kCurbTop + 3.0f && x + r > b.mn.x && x - r < b.mx.x && z + r > b.mn.z && z - r < b.mx.z)
+                return false;
+        return true;
+    };
+    for (const OsmStreet& s : kOsmStreets) {
+        for (int side = 0; side < 2; ++side) {
+            const float strip = side ? s.strip1 : s.strip0;
+            if (strip < 0.8f) continue;   // too narrow for a pole
+            const float off = side ? s.c + s.half + strip * 0.5f : s.c - s.half - strip * 0.5f;
+            const glm::vec3 dir = s.vertical ? glm::vec3(side ? -1.0f : 1.0f, 0, 0) : glm::vec3(0, 0, side ? -1.0f : 1.0f);
+            for (float a = s.a0 + 8.0f + (side ? kGap * 0.5f : 0.0f); a < s.a1 - 6.0f; a += 4.0f) {
+                if (nearCrossing(s, a, 5.0f)) continue;
+                const float x = s.vertical ? off : a, z = s.vertical ? a : off;
+                if (onRoad(x, z) || !clearOfBuildings(x, z, 0.6f) || !farFromLamps(x, z) || !standClear(x, z)) continue;
+                buildStreetLight({x, kCurbTop, z}, dir);
+                placed.push_back(lamps_.back());
+            }
+        }
     }
 }
 
@@ -1008,7 +1052,7 @@ void World::buildFifthStreet() {
     }
 
     // ---- Utility poles down the east strip (#2-#6) ----
-    buildPoleLine(eastStrip, {-9.5f, -32.0f, -57.5f, -82.0f, -103.5f});
+    buildPoleLine(eastStrip, {-9.5f, -32.0f, -57.5f, -82.0f, -103.5f}, {-9.5f, -57.5f, -103.5f}, false, glm::vec3(-1, 0, 0));
 
     // ---- Head-in stalls on the east side, cars nosed in to the curb; the state's
     // numbered spaces north of Lakeland start at 563 (#2-#10). ----

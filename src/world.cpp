@@ -344,6 +344,7 @@ void World::build() {
     buildWalkLanes();
     buildBoundaries();
     buildCapitolGrounds();
+    buildStreetLamps();    // after everything else, so they can keep clear of it
     finalizeScene();
 }
 
@@ -456,6 +457,11 @@ void World::buildParcels(Rng& rng) {
         if (alongZ(p.street)) {
             lotStart = std::max(lotStart, kLotsStartZ);
             lotEnd = std::min(lotEnd, kLotsEndZ);
+        } else {   // corner lots on the cross streets stop at N 8th's and N 9th's property lines
+            for (float sx : {0.0f, kNinthX}) {
+                if (p.s1 <= sx) lotEnd = std::min(lotEnd, sx - kPropLine - 0.2f);
+                if (p.s0 >= sx) lotStart = std::max(lotStart, sx + kPropLine + 0.2f);
+            }
         }
         Lot lot = makeLot(p, lotStart, lotEnd);
         HouseSpec h;
@@ -1426,14 +1432,17 @@ void World::buildUtilityPoles() {
 }
 
 // Cobra-head street light: a curved arm out over the street (+x) and a lamp housing.
-void World::buildCobraHead(const glm::vec3& b) {
+void World::buildCobraHead(const glm::vec3& b, glm::vec3 dir) {
     const glm::vec4 metal = hexColor(0x8A8D90);
-    glm::vec3 a0 = b + glm::vec3(0.1f, kLampHeight - 0.5f, 0), a1 = b + glm::vec3(0.8f, kLampHeight + 0.15f, 0);
-    glm::vec3 head = b + glm::vec3(kLampArm, kLampHeight, 0);
+    const bool alongZ = std::fabs(dir.z) > std::fabs(dir.x);
+    glm::vec3 a0 = b + dir * 0.1f + UP * (kLampHeight - 0.5f), a1 = b + dir * 0.8f + UP * (kLampHeight + 0.15f);
+    glm::vec3 head = b + dir * kLampArm + UP * kLampHeight;
     mesh_.limb(a0, a1, 0.04f, 0.035f, metal, MAT_METAL, 6);
-    mesh_.limb(a1, head - glm::vec3(0.25f, -0.05f, 0), 0.035f, 0.03f, metal, MAT_METAL, 6);
-    mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), head + glm::vec3(0, 0.06f, 0)), {0.32f, 0.1f, 0.16f}, metal, MAT_METAL, 8, 5);
-    mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), head - glm::vec3(0, 0.02f, 0)), {0.24f, 0.05f, 0.12f},
+    mesh_.limb(a1, head - dir * 0.25f + UP * 0.05f, 0.035f, 0.03f, metal, MAT_METAL, 6);
+    const glm::vec3 shell = alongZ ? glm::vec3(0.16f, 0.1f, 0.32f) : glm::vec3(0.32f, 0.1f, 0.16f);
+    const glm::vec3 lens = alongZ ? glm::vec3(0.12f, 0.05f, 0.24f) : glm::vec3(0.24f, 0.05f, 0.12f);
+    mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), head + glm::vec3(0, 0.06f, 0)), shell, metal, MAT_METAL, 8, 5);
+    mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), head - glm::vec3(0, 0.02f, 0)), lens,
                     hexColor(0xFFF4D0), MAT_GLOW, 8, 4);   // the lens: glows at night
     lamps_.push_back(head);
 }

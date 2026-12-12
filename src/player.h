@@ -46,6 +46,7 @@ struct Stats {
 struct Buffs {
     float catnip = 0.0f;         // seconds remaining
     float cool = 0.0f;           // post-cigarette "cool" seconds remaining
+    float fed = 0.0f;            // seconds of "well fed" left (kibble from Miss Odile)
     Grime grime = Grime::None;
     float grimeTime = 0.0f;      // seconds remaining
     static constexpr float kGrimeDuration = 75.0f;

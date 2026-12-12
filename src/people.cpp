@@ -110,6 +110,51 @@ void PeopleSystem::init(const World& w) {
             nodes_[b].nbr.push_back(a);
         }
     }
+
+    // Miss Odile's round from 721 N 8th (the one on N 8th; Lucilla Ln has a 721 too).
+    route_.clear();
+    food_.clear();
+    feederOut_ = false;
+    const Door* home = nullptr;
+    for (const Door& d : w.doors())
+        if (d.label == "721" && std::fabs(d.pos.x) < 30.0f) home = &d;
+    float west = -5.75f, east = 5.75f, strWalk = 5.85f, northWalk = 221.15f;   // sidewalk lines
+    for (const WalkLane& l : lanes) {
+        if (l.vertical && std::strcmp(l.street, "North 8th Street") == 0) (l.c < 0.0f ? west : east) = l.c;
+        if (!l.vertical && std::strcmp(l.street, "Spanish Town Road") == 0 && l.c > 0.0f) strWalk = l.c;
+        if (!l.vertical && std::strcmp(l.street, "North Street") == 0 && l.c < 228.0f) northWalk = l.c;
+    }
+    if (home) {
+        const glm::vec2 door(home->pos.x, home->pos.z);
+        doorY_ = home->pos.y;
+        route_.push_back({door, false});
+        route_.push_back({{west, door.y}, false});      // down the porch steps to the sidewalk
+        route_.push_back({{west, strWalk}, false});     // up to the corner
+        route_.push_back({{east, strWalk}, false});     // across at the crosswalk
+        for (float z = strWalk + 10.0f; z < northWalk - 4.0f; z += 20.0f) route_.push_back({{east, z}, true});
+        route_.push_back({{east, northWalk}, false});   // across at North St
+        route_.push_back({{west, northWalk}, false});
+        route_.push_back({{west, door.y}, false});      // home up the west side
+        route_.push_back({door, false});
+    }
+    Person& f = feeder_;
+    f = Person();
+    f.desc = "Miss Odile";
+    f.kind = PersonKind::Walker;
+    f.walkSpeed = 1.1f;
+    f.height = 1.63f;
+    f.build = 1.12f;
+    f.skin = rgb(0x7A4E33);
+    f.hair = rgb(0xD6D2CA);
+    f.hairStyle = HairStyle::Bun;
+    f.hatStyle = HatStyle::SunHat;
+    f.hat = rgb(0x8E6BB0);
+    f.shirt = rgb(0xB9A2D2);   // lavender cardigan
+    f.longSleeves = true;
+    f.skirt = true;
+    f.pants = rgb(0x3E4E7A);
+    f.shoes = rgb(0xF2F2F0);
+    f.tote = true;             // the kibble
 }
 
 // ============================================================================
@@ -383,8 +428,16 @@ void PeopleSystem::step(Person& p, float dt, const glm::vec3& catPos, float catV
 }
 
 // ============================================================================
-void PeopleSystem::update(float dt, float daylight, const glm::vec3& catPos, float catVis, float catSpeed,
+void PeopleSystem::update(float dt, float daylight, float dayTime, const glm::vec3& catPos, float catVis, float catSpeed,
                           const glm::vec3& camPos, const glm::vec3& camForward, const World& world) {
+    stepFeeder(dt, dayTime, catPos, catVis, world);
+    for (size_t i = food_.size(); i-- > 0;) {   // the kitten eats any pile she stands on
+        const glm::vec2 d(food_[i].pos.x - catPos.x, food_[i].pos.z - catPos.z);
+        if (glm::dot(d, d) < 0.35f * 0.35f && std::fabs(catPos.y - food_[i].pos.y) < 0.35f && catSpeed < 4.0f) {
+            events_.push_back({PersonEvent::Ate, "", glm::vec2(0.0f)});
+            food_.erase(food_.begin() + long(i));
+        }
+    }
     if (nodes_.empty()) return;
     chatCooldown_ -= dt;
     const size_t target = size_t(std::lround(float(kMaxPeople) * std::clamp(daylight, 0.0f, 1.0f)));
@@ -436,7 +489,125 @@ int PeopleSystem::swattedBy(const glm::vec3& catPos, float catYaw) {
         const glm::vec2 dir = nodes_[p.to].p - nodes_[p.from].p;
         if (glm::dot(dir, -d) > 0.0f) std::swap(p.from, p.to);
     }
+    if (feederOut_ && feeder_.cooldown <= 0.0f) {
+        const glm::vec2 d = glm::vec2(feeder_.pos.x, feeder_.pos.z) - you;
+        const float dist = glm::length(d);
+        if (dist < 1.1f && dist > 1e-4f && glm::dot(d / dist, fwd) >= 0.7071f && catPos.y > feeder_.pos.y - 0.3f &&
+            catPos.y < feeder_.pos.y + 1.0f) {
+            ++hits;
+            feeder_.cooldown = 10.0f;
+            events_.push_back({PersonEvent::FeederSwatted, feeder_.desc, glm::vec2(0.0f)});
+        }
+    }
     return hits;
+}
+
+// ============================================================================
+// Miss Odile: out at 0.31 each morning (once a day), round the block, back indoors.
+void PeopleSystem::stepFeeder(float dt, float dayTime, const glm::vec3& catPos, float catVis, const World& world) {
+    if (route_.size() < 2) return;
+    if (lastDayTime_ >= 0.0f && dayTime < lastDayTime_ - 0.5f) ++day_;   // past midnight
+    lastDayTime_ = dayTime;
+    Person& f = feeder_;
+    if (!feederOut_) {
+        if (lastRoundDay_ == day_ || dayTime < 0.31f || dayTime > 0.45f) return;
+        feederOut_ = true;
+        feederGreeted_ = false;
+        lastRoundDay_ = day_;
+        feederWp_ = 1;
+        feederDrop_ = 0.0f;
+        f.pos = {route_[0].p.x, doorY_, route_[0].p.y};
+        const glm::vec2 d = route_[1].p - route_[0].p;
+        f.yaw = std::atan2(d.x, d.y);
+        f.crouch = f.reach = 0.0f;
+        f.timer = f.cooldown = 0.0f;
+        f.stuck = 0.0f;
+        if (glm::length(glm::vec2(catPos.x - f.pos.x, catPos.z - f.pos.z)) < 60.0f)
+            events_.push_back({PersonEvent::FeederOut, f.desc, glm::vec2(0.0f)});
+        return;
+    }
+    f.timer -= dt;
+    f.cooldown -= dt;
+    const glm::vec2 me(f.pos.x, f.pos.z), toCat = glm::vec2(catPos.x, catPos.z) - me;
+    const float catD = glm::length(toCat), dy = catPos.y - f.pos.y;
+    const glm::vec2 catDir = catD > 1e-4f ? toCat / catD : glm::vec2(0.0f, 1.0f);
+    const glm::vec2 fwd(std::sin(f.yaw), std::cos(f.yaw));
+
+    // She's always looking out for cats: a kitten in plain view nearby gets a hello.
+    if (!feederGreeted_ && catD < 5.0f && std::fabs(dy) < 1.5f && catVis > 0.25f) {
+        feederGreeted_ = true;
+        f.timer = 2.5f;   // stops to say it
+        events_.push_back({PersonEvent::FeederHello, f.desc, glm::vec2(0.0f)});
+    }
+
+    glm::vec2 moveDir(0.0f);
+    float spd = 0.0f;
+    if (feederDrop_ > 0.0f) {   // bending down with a scoop of kibble
+        const float before = feederDrop_;
+        feederDrop_ -= dt;
+        if (before > 0.9f && feederDrop_ <= 0.9f) {
+            const glm::vec2 at = me + fwd * 0.4f + glm::vec2(0.3f, 0.0f);   // toward the yards, off the walking line
+            food_.push_back({{at.x, f.pos.y + 0.002f, at.y}, uint32_t(at.y * 977.0f) | 1u});
+        }
+    } else if (f.timer <= 0.0f) {
+        const Waypoint& w = route_[feederWp_];
+        const glm::vec2 d = w.p - me;
+        const float L = glm::length(d);
+        if (L < 0.3f) {
+            if (w.drop) {
+                bool already = false;   // yesterday's pile still uneaten
+                for (const FoodPile& fp : food_) already |= glm::length(glm::vec2(fp.pos.x, fp.pos.z) - w.p) < 4.0f;
+                if (!already) feederDrop_ = 1.8f;
+            }
+            if (++feederWp_ >= route_.size()) {   // home: in she goes
+                feederOut_ = false;
+                return;
+            }
+        } else {
+            // Follow the line from the last waypoint, so she comes back onto it after stepping round things.
+            const glm::vec2 a = route_[feederWp_ - 1].p, ab = w.p - a;
+            const float len = glm::length(ab);
+            glm::vec2 aim = w.p;
+            if (len > 1.0f) {
+                const glm::vec2 u = ab / len;
+                aim = a + u * std::min(len, glm::dot(me - a, u) + 1.5f);
+            }
+            moveDir = glm::length(aim - me) > 1e-3f ? glm::normalize(aim - me) : d / L;
+            spd = f.walkSpeed;
+            if (f.stuck > 0.4f) {   // a post or sign in the way: sidestep right, then left
+                const glm::vec2 side = rightOf(moveDir) * (f.stuck < 2.0f ? 1.0f : -1.0f);
+                moveDir = glm::normalize(moveDir * 0.4f + side);
+            }
+            if (catD < 0.9f && std::fabs(dy) < 0.6f && glm::dot(toCat, moveDir) > 0.0f) {   // mind the kitten
+                glm::vec2 side = rightOf(moveDir);
+                if (glm::dot(side, toCat) > 0.0f) side = -side;
+                moveDir = glm::normalize(moveDir + side * 1.3f);
+            }
+        }
+    }
+    const float stuckBefore = f.stuck;
+    move(f, moveDir, spd, dt, world);
+    if (spd > 0.0f && stuckBefore > 0.4f && f.stuck <= 0.0f) f.stuck = std::max(0.0f, stuckBefore - dt);   // still stepping round it
+    if (f.stuck > 3.5f) {   // wedged for good: hop a metre on toward the next waypoint
+        const glm::vec2 w = route_[feederWp_].p, here(f.pos.x, f.pos.z);
+        const glm::vec2 step = glm::length(w - here) > 1.0f ? glm::normalize(w - here) : w - here;
+        f.pos.x += step.x;
+        f.pos.z += step.y;
+        f.stuck = 0.0f;
+    }
+
+    if (spd > 0.05f) f.yaw = approachAngle(f.yaw, std::atan2(moveDir.x, moveDir.y), 6.0f * dt);
+    else if (f.timer > 0.0f && catD > 0.05f) f.yaw = approachAngle(f.yaw, std::atan2(catDir.x, catDir.y), 3.0f * dt);
+    float wantYaw = 0.0f, wantPitch = feederDrop_ > 0.0f ? 0.6f : 0.05f;
+    if (catD < 6.0f && catD > 0.05f && feederDrop_ <= 0.0f) {
+        wantYaw = std::clamp(std::remainder(std::atan2(catDir.x, catDir.y) - f.yaw, 2.0f * PI), -1.2f, 1.2f);
+        wantPitch = std::clamp(std::atan2(f.pos.y + f.height * 0.93f - catPos.y, catD), -0.4f, 0.8f);
+    }
+    f.headYaw = expApproach(f.headYaw, wantYaw, 5.0f, dt);
+    f.headPitch = expApproach(f.headPitch, wantPitch, 5.0f, dt);
+    f.crouch = expApproach(f.crouch, feederDrop_ > 0.0f ? 1.0f : 0.0f, 4.0f, dt);
+    f.lookAt = catPos;
+    f.phase = std::fmod(f.phase + f.speed * dt / (1.45f * f.height / 1.75f), 1.0f);
 }
 
 // ============================================================================
@@ -604,6 +775,20 @@ void PeopleSystem::buildOpaque(MeshBuilder& mb, const glm::vec3& camPos) const {
         if (glm::dot(d, d) > 120.0f * 120.0f) continue;
         buildPerson(mb, p);
     }
+    if (feederOut_ && glm::length(feeder_.pos - camPos) < 120.0f) buildPerson(mb, feeder_);
+    // Kibble: a little brown heap with a few stray pieces round it.
+    const glm::vec4 kib[3] = {hexColor(0x8A5A2B), hexColor(0x6E4320), hexColor(0xA06A35)};
+    for (const FoodPile& f : food_) {
+        if (glm::length(f.pos - camPos) > 60.0f) continue;
+        mb.ellipsoid(glm::translate(glm::mat4(1.0f), f.pos), glm::vec3(0.11f, 0.045f, 0.11f), kib[0], MAT_DIRT, 8, 4);
+        uint32_t s = f.seed;
+        for (int i = 0; i < 20; ++i) {
+            const float a = frange(s, 0.0f, 2.0f * PI), r = i < 12 ? frange(s, 0.0f, 0.09f) : frange(s, 0.11f, 0.2f);
+            const float y = i < 12 ? 0.033f * (1.0f - r / 0.1f) + 0.01f : 0.007f;
+            mb.ellipsoid(glm::translate(glm::mat4(1.0f), f.pos + glm::vec3(std::cos(a) * r, y, std::sin(a) * r)), glm::vec3(0.013f, 0.009f, 0.013f),
+                         kib[i % 3], MAT_FLAT, 5, 3);
+        }
+    }
 }
 
 void PeopleSystem::buildShadows(MeshBuilder& transparent, const glm::vec3& camPos) const {
@@ -613,6 +798,9 @@ void PeopleSystem::buildShadows(MeshBuilder& transparent, const glm::vec3& camPo
         transparent.billboard({p.pos.x, p.pos.y + 0.013f, p.pos.z}, {1, 0, 0}, {0, 0, 1}, 0.34f * p.height / 1.75f,
                               {0, 0, 0, 0.4f}, MAT_SHADOW);
     }
+    if (feederOut_ && glm::length(feeder_.pos - camPos) < 70.0f)
+        transparent.billboard({feeder_.pos.x, feeder_.pos.y + 0.013f, feeder_.pos.z}, {1, 0, 0}, {0, 0, 1}, 0.34f * feeder_.height / 1.75f,
+                              {0, 0, 0, 0.4f}, MAT_SHADOW);
 }
 
 } // namespace catops
