@@ -251,7 +251,7 @@ void Game::update(float dt, bool first) {
     npc_.update(dt, player_.pos, world_);
     npc_.reactToCat(player_.pos, glm::length(player_.vel), player_.noise);
     cats_.update(dt, player_.pos, player_.vis.value, player_.noise, glm::length(glm::vec2(player_.vel.x, player_.vel.z)),
-                 npc_.dogs(), world_);
+                 npc_.dogs(), people_.food(), world_);
     {   // people are out while the sun is well up
         const float elev = -std::cos(dayTime_ * 2.0f * PI);
         const float daylight = std::clamp((elev - 0.1f) / 0.3f, 0.0f, 1.0f);
@@ -270,7 +270,7 @@ void Game::update(float dt, bool first) {
         case PersonEvent::FeederSwatted: say("Miss Odile laughs: \"Feisty! Just like your mama.\""); break;
         case PersonEvent::Ate:
             say("You wolf down a little pile of kibble. Belly full.");
-            player_.buffs.fed = std::min(180.0f, player_.buffs.fed + 60.0f);
+            player_.buffs.fed = std::min(180.0f, player_.buffs.fed + 60.0f * std::max(e.amount, 0.25f));
             break;
         case PersonEvent::Scooped:
             say(who + " scoops you up! You twist free and drop to the sidewalk.");
@@ -286,6 +286,7 @@ void Game::update(float dt, bool first) {
         case CatEvent::Greeted: say(e.name + " trills and bumps heads with you."); break;
         case CatEvent::Hissed: say(e.name + " puffs up and hisses. This is his turf."); break;
         case CatEvent::Yowled: say(e.name + " yowls and bolts. Rude."); break;
+        case CatEvent::Eating: say(e.name + " is wolfing down Miss Odile's kibble."); break;
         case CatEvent::SwattedYou:
             say(e.name + " swats you across the ear!");
             player_.vel.x += e.push.x;

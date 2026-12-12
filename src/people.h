@@ -58,12 +58,14 @@ struct Person {
 struct FoodPile {
     glm::vec3 pos;
     uint32_t seed;
+    float left = 1.0f;           // 1 = untouched; a cat eating it whittles it down
 };
 
 struct PersonEvent {
     enum Kind { Coaxing, Scooped, Startled, Swatted, FeederOut, FeederHello, FeederSwatted, Ate } kind;
     std::string desc;
     glm::vec2 push{0.0f};        // Scooped: shove for the kitten (m/s)
+    float amount = 1.0f;         // Ate: how much of the pile was left
 };
 
 class PeopleSystem {
@@ -88,6 +90,7 @@ public:
     size_t nodeCount() const { return nodes_.size(); }
     const std::vector<Person>& people() const { return people_; }
     const std::vector<FoodPile>& food() const { return food_; }
+    std::vector<FoodPile>& food() { return food_; }   // the neighbourhood cats eat it too
     bool feederOut() const { return feederOut_; }
     const Person& feeder() const { return feeder_; }
 

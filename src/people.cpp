@@ -434,7 +434,7 @@ void PeopleSystem::update(float dt, float daylight, float dayTime, const glm::ve
     for (size_t i = food_.size(); i-- > 0;) {   // the kitten eats any pile she stands on
         const glm::vec2 d(food_[i].pos.x - catPos.x, food_[i].pos.z - catPos.z);
         if (glm::dot(d, d) < 0.35f * 0.35f && std::fabs(catPos.y - food_[i].pos.y) < 0.35f && catSpeed < 4.0f) {
-            events_.push_back({PersonEvent::Ate, "", glm::vec2(0.0f)});
+            events_.push_back({PersonEvent::Ate, "", glm::vec2(0.0f), food_[i].left});
             food_.erase(food_.begin() + long(i));
         }
     }
@@ -780,10 +780,12 @@ void PeopleSystem::buildOpaque(MeshBuilder& mb, const glm::vec3& camPos) const {
     const glm::vec4 kib[3] = {hexColor(0x8A5A2B), hexColor(0x6E4320), hexColor(0xA06A35)};
     for (const FoodPile& f : food_) {
         if (glm::length(f.pos - camPos) > 60.0f) continue;
-        mb.ellipsoid(glm::translate(glm::mat4(1.0f), f.pos), glm::vec3(0.11f, 0.045f, 0.11f), kib[0], MAT_DIRT, 8, 4);
+        const float m = std::sqrt(std::max(f.left, 0.0f));   // a half-eaten heap is lower and narrower
+        mb.ellipsoid(glm::translate(glm::mat4(1.0f), f.pos), glm::vec3(0.11f * m, 0.045f * m, 0.11f * m), kib[0], MAT_DIRT, 8, 4);
         uint32_t s = f.seed;
         for (int i = 0; i < 20; ++i) {
             const float a = frange(s, 0.0f, 2.0f * PI), r = i < 12 ? frange(s, 0.0f, 0.09f) : frange(s, 0.11f, 0.2f);
+            if (i < 12 && float(i) >= 12.0f * f.left) continue;   // pieces off the top go first
             const float y = i < 12 ? 0.033f * (1.0f - r / 0.1f) + 0.01f : 0.007f;
             mb.ellipsoid(glm::translate(glm::mat4(1.0f), f.pos + glm::vec3(std::cos(a) * r, y, std::sin(a) * r)), glm::vec3(0.013f, 0.009f, 0.013f),
                          kib[i % 3], MAT_FLAT, 5, 3);

@@ -136,11 +136,12 @@ Noise runs from 0 to 1: sneak ≈ 0.08, walk ≈ 0.3, sprint 0.9, hard landings 
   - How far off they notice you depends on your visibility and noise, so sneaking up works.
   - Swat a friendly cat and it bolts and holds a grudge for 30 s. Swat a tom and he swats straight back.
   - All of them run from the dogs.
+  - **They eat Miss Odile's kibble too.** A hungry cat that smells a pile within 100 m walks over, working its way round houses and fences, and crouches over it for about 9 s, licking it down. Then it washes up and wanders home. It won't be hungry again for 4 to 7 minutes. Praline, Boudreaux and Sazerac live close enough to N 8th to come; between them they get through a good share of each morning's piles, so don't dawdle. A friendly cat keeps eating with you right beside it, a skittish one still bolts if you crowd it, and Boudreaux hisses you off his pile. If you eat a pile a cat is walking to, it has to find another.
 - **People.** In the daytime people stroll the sidewalks: walkers, joggers and phone-gazers in all sorts of shirts, shorts, skirts, caps and sun hats. They keep to the right, turn at corners, cross at the crosswalks and stop now and then to look about or check their phones. As the sun goes down they head home, and after dark the streets are empty. New people only turn up, and leaving people only vanish, out of the camera's sight (or out in the dark). The overlay shows how many are out.
   - Most people pay a stray kitten no mind beyond a glance, and they step round her rather than tread on her.
   - **Cat lovers** who spot her crouch down and coax: "Here kitty-kitty!" Walk up to one and they reach for you, and if you're still within reach they scoop you up. You twist free and drop to the sidewalk, but keep your distance. Like the cats, how soon they spot you depends on your visibility.
   - **Miss Odile** at 721 N 8th (the green shotgun under the big oak) feeds the strays. Every morning at about 7:30 (clock 0.31) she comes out in her sun hat with a bag of kibble, crosses N 8th at Spanish Town Rd and walks south down the east sidewalk, setting down a little pile of kibble every 20 m (eleven of them). Then she crosses at North St and walks home up the west side. She says hello if she sees you. Swat her and she just laughs. A pile she finds still uneaten the next day doesn't get topped up. `--spawn -2.5 50 -110 --time 0.309` watches her come out of the gate.
-  - **Kibble.** Walk over a pile to wolf it down: **FED** for 60 s a pile (up to 3 minutes), speed ×1.1 and attack +0.1.
+  - **Kibble.** Walk over a pile to wolf it down: **FED** for 60 s a pile (less for a pile a cat has started on; up to 3 minutes), speed ×1.1 and attack +0.1.
   - Swat someone and they say "Ow! Bad kitty!" and hurry off. They won't try to pet you again. Sprint (or ride) past close by and they jump out of your way.
 - **Day and night.** A full day lasts 16 minutes, starting mid-morning (`--demo` is frozen at noon). Street lights come on at dusk all over the neighbourhood: cobra heads on the utility poles of N 8th, N 7th, N 5th and Spanish Town Rd, galvanised street-light poles every 36 m or so down every other street with a grass strip, and lamp posts along the Capitol grounds' roads and paths.
 
@@ -189,7 +190,7 @@ src/cat_model.{h,cpp}            procedural low-poly cat and its animation poses
 src/inventory.{h,cpp}            tools and what they do
 src/effects.{h,cpp}              smoke/spark/dust particles, thrown toy mice, floating damage numbers
 src/npc.{h,cpp}                  the dogs: model, porch patrol, barking, fleeing, combat
-src/cats.{h,cpp}                 the neighbourhood cats: homes, tempers, wander/loaf/groom/nap, greet, hiss, swat, flee
+src/cats.{h,cpp}                 the neighbourhood cats: homes, tempers, wander/loaf/groom/nap, greet, hiss, swat, flee, eat (grid A* to the kibble and home)
 src/bike.{h,cpp}                 the cat-sized dirt bike: handling, collision, model
 ```
 

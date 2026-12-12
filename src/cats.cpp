@@ -1,10 +1,12 @@
-// cats.cpp - neighbourhood cats: wander, loaf, groom, nap, greet, watch, hiss, swat, flee.
+// cats.cpp - neighbourhood cats: wander, loaf, groom, nap, greet, watch, hiss, swat, flee, eat.
 #include "cats.h"
 #include "npc.h"
+#include "people.h"
 #include "world.h"
 
 #include <algorithm>
 #include <cmath>
+#include <queue>
 
 namespace catops {
 
@@ -13,6 +15,8 @@ const float PI = 3.14159265f;
 const float kSwatDuration = 0.32f;    // same timing as the kitten's swat (Player::kSwatDuration)
 const float kStepUp = 0.22f;          // same step height as the kitten
 const float kWalk = 0.8f, kTrot = 1.7f, kRun = 3.7f;
+const float kSmell = 100.0f;          // how far a hungry cat smells a kibble pile (m)
+const float kEatTime = 9.0f;          // seconds for a cat to finish a pile
 
 float frand(uint32_t& s) {            // xorshift32 -> [0, 1)
     s ^= s << 13; s ^= s >> 17; s ^= s << 5;
@@ -45,10 +49,82 @@ const CatSpec kCats[] = {
     {"GRIS-GRIS", CatTemper::Skittish, -160.0f, -300.0f, 16.0f, 1.25f, 0x8E9198, 0xBFC2C8, 0xE8A020},  // grey, Veterans park
 };
 
+// Index of the pile within r of p, or -1.
+int pileAt(const std::vector<FoodPile>& food, glm::vec2 p, float r) {
+    for (size_t i = 0; i < food.size(); ++i)
+        if (glm::length(glm::vec2(food[i].pos.x, food[i].pos.z) - p) < r) return int(i);
+    return -1;
+}
+
 bool freeSpot(const World& w, glm::vec2 p, float r, float y) {
     glm::vec2 q = p;
     w.resolveCircle(q, r, y + kStepUp, y + 0.3f, nullptr);
     return glm::length(q - p) < 1e-3f;
+}
+
+// A* over a 0.4 m grid round the trip: the cat steps up at most kStepUp and drops at most
+// 1.2 m, and needs room for its body. Returns the corners of the route (empty if none).
+std::vector<glm::vec2> planPath(const World& w, glm::vec3 from, glm::vec2 to, float r) {
+    const float cell = 0.4f, margin = 14.0f;
+    const glm::vec2 lo = glm::min(glm::vec2(from.x, from.z), to) - margin;
+    const glm::vec2 hi = glm::max(glm::vec2(from.x, from.z), to) + margin;
+    const int W = int((hi.x - lo.x) / cell) + 1, H = int((hi.y - lo.y) / cell) + 1;
+    if (W * H > 400 * 400) return {};
+    auto centre = [&](int i) { return lo + (glm::vec2(float(i % W), float(i / W)) + 0.5f) * cell; };
+    auto index = [&](glm::vec2 p) {
+        int x = std::clamp(int((p.x - lo.x) / cell), 0, W - 1), z = std::clamp(int((p.y - lo.y) / cell), 0, H - 1);
+        return z * W + x;
+    };
+    std::vector<float> g(size_t(W * H), 1e30f), y(size_t(W * H), 0.0f);
+    std::vector<int> parent(size_t(W * H), -1);
+    std::vector<int8_t> state(size_t(W * H), 0);   // 0 unseen, 1 open, 2 closed, -1 blocked
+    const int start = index({from.x, from.z}), goal = index(to);
+    using QE = std::pair<float, int>;
+    std::priority_queue<QE, std::vector<QE>, std::greater<QE>> open;
+    auto h = [&](int i) { glm::vec2 d = glm::abs(centre(i) - centre(goal)); return std::max(d.x, d.y) + 0.414f * std::min(d.x, d.y); };
+    g[size_t(start)] = 0.0f;
+    y[size_t(start)] = from.y;
+    open.push({h(start), start});
+    int expanded = 0;
+    while (!open.empty() && expanded < 60000) {
+        const int cur = open.top().second;
+        open.pop();
+        if (state[size_t(cur)] == 2) continue;
+        state[size_t(cur)] = 2;
+        ++expanded;
+        if (cur == goal) break;
+        const int cx = cur % W, cz = cur / W;
+        for (int dz = -1; dz <= 1; ++dz)
+            for (int dx = -1; dx <= 1; ++dx) {
+                const int nx = cx + dx, nz = cz + dz;
+                if ((dx == 0 && dz == 0) || nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
+                const int n = nz * W + nx;
+                if (state[size_t(n)] == 2 || state[size_t(n)] == -1) continue;
+                if (dx != 0 && dz != 0 && (state[size_t(cz * W + nx)] == -1 || state[size_t(nz * W + cx)] == -1)) continue;   // no corner cutting
+                const glm::vec2 c = centre(n);
+                const float yc = y[size_t(cur)];
+                const float yn = w.supportHeight(c, 0.1f, yc + kStepUp);
+                if (yn < yc - 1.2f) continue;                                // too far down
+                if (state[size_t(n)] == 0 && !freeSpot(w, c, r, yn)) { state[size_t(n)] = -1; continue; }
+                const float ng = g[size_t(cur)] + (dx != 0 && dz != 0 ? 1.414f : 1.0f) * cell;
+                if (ng >= g[size_t(n)]) continue;
+                g[size_t(n)] = ng;
+                y[size_t(n)] = yn;
+                parent[size_t(n)] = cur;
+                state[size_t(n)] = 1;
+                open.push({ng + h(n), n});
+            }
+    }
+    if (state[size_t(goal)] != 2) return {};
+    std::vector<int> cells;
+    for (int i = goal; i != -1; i = parent[size_t(i)]) cells.push_back(i);
+    std::reverse(cells.begin(), cells.end());
+    std::vector<glm::vec2> out;   // keep only the turns
+    for (size_t i = 1; i < cells.size(); ++i) {
+        const bool last = i + 1 == cells.size();
+        if (last || cells[i + 1] - cells[i] != cells[i] - cells[i - 1]) out.push_back(last ? to : centre(cells[i]));
+    }
+    return out;
 }
 } // namespace
 
@@ -81,6 +157,7 @@ void CatSystem::spawn(const World& world) {
         c.yaw = frange(c.rng, -PI, PI);
         c.mood = frand(c.rng) < 0.5f ? CatMood::Loaf : CatMood::Nap;
         c.moodTimer = frange(c.rng, 3.0f, 12.0f);
+        c.full = frange(c.rng, 0.0f, 120.0f);   // they don't all get hungry at once
         cats_.push_back(c);
     }
 }
@@ -105,7 +182,7 @@ void CatSystem::move(NpcCat& c, glm::vec2 dir, float spd, float dt, const World&
 }
 
 void CatSystem::think(NpcCat& c, float dt, const glm::vec3& catPos, float catVis, float catNoise, float catSpeed,
-                      const std::vector<Dog>& dogs) {
+                      const std::vector<Dog>& dogs, std::vector<FoodPile>& food, const World& world) {
     c.chatCooldown -= dt;
     c.swatCooldown -= dt;
     c.hitTimer = std::max(0.0f, c.hitTimer - dt);
@@ -127,6 +204,30 @@ void CatSystem::think(NpcCat& c, float dt, const glm::vec3& catPos, float catVis
         if (c.mood != CatMood::Flee) c.fleeDir = rotate2(c.fleeDir, frange(c.rng, -0.5f, 0.5f));
         c.mood = CatMood::Flee;
         c.moodTimer = secs;
+        c.pathGoal = glm::vec2(1e9f);   // re-plan from wherever it ends up
+    };
+    // Head for a point, walking round whatever it bumps into.
+    auto steer = [&](glm::vec2 to) -> glm::vec2 {
+        if (c.detour > 0.0f) { c.detour -= dt; return c.detourDir; }
+        if (c.stuckTimer > 0.4f && glm::length(to) > 1e-3f) {
+            c.detourDir = rotate2(glm::normalize(to), frand(c.rng) < 0.5f ? 1.3f : -1.3f);
+            c.detour = frange(c.rng, 0.7f, 1.4f);
+            c.stuckTimer = 0.0f;
+            return c.detourDir;
+        }
+        return to;
+    };
+    // Head for a far-off goal along a planned route; false if there's no way there.
+    auto route = [&](glm::vec2 goal, glm::vec2& dir) -> bool {
+        if (glm::length(goal - c.pathGoal) > 0.3f) {
+            c.path = planPath(world, c.pos, goal, 0.12f * c.scale);
+            c.pathIdx = 0;
+            c.pathGoal = goal;
+            if (c.path.empty()) return false;
+        }
+        while (c.pathIdx + 1 < c.path.size() && glm::length(c.path[c.pathIdx] - me) < 0.35f) ++c.pathIdx;
+        dir = steer((c.pathIdx < c.path.size() ? c.path[c.pathIdx] : goal) - me);
+        return true;
     };
 
     // Dogs: every cat gives them a wide berth.
@@ -141,20 +242,22 @@ void CatSystem::think(NpcCat& c, float dt, const glm::vec3& catPos, float catVis
         const bool notices = level && dist < noticeRange;
         CatTemper temper = c.temper;
         if (temper == CatTemper::Friendly && c.grudge > 0.0f) temper = CatTemper::Skittish;
+        const bool eating = c.mood == CatMood::Eat;   // a cat after kibble keeps at it unless the kitten crowds it
         if (notices) {
             switch (temper) {
             case CatTemper::Friendly:
                 if (catSpeed > 3.2f && dist < 3.0f) flee(you, 1.5f);   // a sprinting kitten is too much
-                else c.mood = CatMood::Greet;
+                else if (!eating) c.mood = CatMood::Greet;
                 break;
             case CatTemper::Skittish: {
                 float comfort = 2.5f + 4.0f * catNoise + (catSpeed > 2.5f ? 2.5f : 0.0f);
                 if (dist < comfort) flee(you, frange(c.rng, 3.0f, 4.5f));
-                else c.mood = CatMood::Watch;
+                else if (!eating) c.mood = CatMood::Watch;
                 break;
             }
             case CatTemper::Territorial:
-                c.mood = dist < 4.5f ? CatMood::Hiss : CatMood::Watch;
+                if (dist < 4.5f) c.mood = CatMood::Hiss;   // "my kibble"
+                else if (!eating) c.mood = CatMood::Watch;
                 break;
             }
         } else if (c.mood == CatMood::Greet || c.mood == CatMood::Watch || c.mood == CatMood::Hiss) {
@@ -196,13 +299,52 @@ void CatSystem::think(NpcCat& c, float dt, const glm::vec3& catPos, float catVis
         break;
     case CatMood::Wander: {
         glm::vec2 to = c.target - me;
-        if (glm::length(to) < 0.4f || c.moodTimer <= 0.0f || c.stuckTimer > 0.8f) {
+        const bool homing = glm::length(c.target - glm::vec2(c.home.x, c.home.z)) < 0.01f && glm::length(to) > 6.0f;
+        glm::vec2 dir = to;
+        if (homing && !route(c.target, dir)) dir = to;
+        if (glm::length(to) < 0.4f || c.moodTimer <= 0.0f || (!homing && c.stuckTimer > 0.8f)) {
             float r = frand(c.rng);
             c.mood = r < 0.45f ? CatMood::Loaf : (r < 0.75f ? CatMood::Groom : CatMood::Nap);
             c.moodTimer = c.mood == CatMood::Nap ? frange(c.rng, 14.0f, 30.0f) : frange(c.rng, 4.0f, 12.0f);
             move_ = {glm::vec2(0.0f), 0.0f};
         } else {
-            move_ = {to, kWalk};
+            move_ = {homing ? dir : steer(to), kWalk};
+        }
+        break;
+    }
+    case CatMood::Eat: {
+        const int i = pileAt(food, c.foodAt, 0.3f);
+        if (i < 0 || c.moodTimer <= 0.0f) {   // somebody beat it to it, or it couldn't get there
+            if (i >= 0) { c.full = 10.0f; c.skipAt = c.foodAt; c.skipTimer = 300.0f; }   // try another pile
+            c.eating = false;
+            c.mood = CatMood::Loaf;
+            c.moodTimer = frange(c.rng, 2.0f, 5.0f);
+            move_ = {glm::vec2(0.0f), 0.0f};
+            break;
+        }
+        FoodPile& f = food[size_t(i)];
+        const glm::vec2 to = glm::vec2(f.pos.x, f.pos.z) - me;
+        const float d = glm::length(to);
+        if (!c.eating && d > 0.22f * c.scale) {   // nose over the heap
+            glm::vec2 dir = to;
+            if (d > 1.0f && !route(c.foodAt, dir)) { c.moodTimer = 0.0f; break; }   // no way there: give up next step
+            move_ = {dir, d > 4.0f ? kTrot : kWalk};
+        } else {
+            if (!c.eating) {
+                c.eating = true;
+                c.moodTimer = 60.0f;
+                if (dist < 25.0f && level && c.chatCooldown <= 0.0f) event(CatEvent::Eating);
+            }
+            move_ = {glm::vec2(0.0f), 0.0f};
+            c.yaw = approachAngle(c.yaw, std::atan2(to.x, to.y), 5.0f * dt);
+            f.left -= dt / kEatTime;
+            if (f.left <= 0.0f) {   // licked clean: wash up, then wander home
+                food.erase(food.begin() + i);
+                c.eating = false;
+                c.full = frange(c.rng, 240.0f, 420.0f);
+                c.mood = CatMood::Groom;
+                c.moodTimer = frange(c.rng, 6.0f, 10.0f);
+            }
         }
         break;
     }
@@ -215,18 +357,49 @@ void CatSystem::think(NpcCat& c, float dt, const glm::vec3& catPos, float catVis
             glm::vec2 home(c.home.x, c.home.z);
             float a = frange(c.rng, -PI, PI), r = c.roam * std::sqrt(frand(c.rng));
             c.target = home + glm::vec2(std::cos(a), std::sin(a)) * r;
-            if (glm::length(me - home) > c.roam * 1.5f) c.target = home;   // strayed too far: head home
             c.moodTimer = 20.0f;
+            if (glm::length(me - home) > c.roam * 1.5f) {   // strayed too far (after kibble, say): head home
+                c.target = home;
+                c.moodTimer = 120.0f;
+            }
         }
         break;
     }
 }
 
 void CatSystem::update(float dt, const glm::vec3& catPos, float catVis, float catNoise, float catSpeed,
-                       const std::vector<Dog>& dogs, const World& world) {
+                       const std::vector<Dog>& dogs, std::vector<FoodPile>& food, const World& world) {
     for (NpcCat& c : cats_) {
+        // Hungry and at a loose end: go for the nearest pile no other cat is already after.
+        c.full -= dt;
+        c.skipTimer -= dt;
+        if (c.mood != CatMood::Eat) c.eating = false;
+        // (Food beats saying hello or keeping an eye on the kitten, but not hissing at her.)
+        if (c.full <= 0.0f && (c.mood == CatMood::Wander || c.mood == CatMood::Loaf || c.mood == CatMood::Groom ||
+                               c.mood == CatMood::Greet || c.mood == CatMood::Watch)) {
+            const glm::vec2 me(c.pos.x, c.pos.z);
+            float best = kSmell;
+            int pick = -1;
+            for (size_t i = 0; i < food.size(); ++i) {
+                const glm::vec2 fp(food[i].pos.x, food[i].pos.z);
+                const float d = glm::length(fp - me);
+                if (d >= best || std::fabs(food[i].pos.y - c.pos.y) > 1.5f) continue;
+                if (c.skipTimer > 0.0f && glm::length(c.skipAt - fp) < 0.3f) continue;
+                bool taken = false;
+                for (const NpcCat& o : cats_) taken |= &o != &c && o.mood == CatMood::Eat && glm::length(o.foodAt - fp) < 0.3f;
+                if (!taken) { best = d; pick = int(i); }
+            }
+            if (pick >= 0) {
+                c.mood = CatMood::Eat;
+                c.foodAt = {food[size_t(pick)].pos.x, food[size_t(pick)].pos.z};
+                c.moodTimer = 30.0f + 2.0f * best / kTrot;   // twice the time a straight trot would take
+                c.stuckTimer = c.detour = 0.0f;
+            } else {
+                c.full = 5.0f;   // sniff again in a bit
+            }
+        }
         move_ = {glm::vec2(0.0f), 0.0f};
-        think(c, dt, catPos, catVis, catNoise, catSpeed, dogs);
+        think(c, dt, catPos, catVis, catNoise, catSpeed, dogs, food, world);
         move(c, move_.dir, move_.speed, dt, world);
         // Keep out of the kitten's personal space (she doesn't get pushed).
         glm::vec2 d(c.pos.x - catPos.x, c.pos.z - catPos.z);
@@ -245,6 +418,7 @@ void CatSystem::update(float dt, const glm::vec3& catPos, float catVis, float ca
         to(c.nap, still && c.mood == CatMood::Nap ? 1.0f : 0.0f);
         to(c.groom, still && c.mood == CatMood::Groom ? 1.0f : 0.0f);
         to(c.bristle, c.mood == CatMood::Hiss ? 1.0f : 0.0f);
+        to(c.chew, c.eating && still ? 1.0f : 0.0f);
     }
 }
 
@@ -319,6 +493,12 @@ CatPose CatSystem::pose(const NpcCat& c, float t) const {
     P.tailUp = glm::mix(P.tailUp, 1.0f, c.bristle);
     P.tailSway = glm::mix(P.tailSway, 0.04f, c.bristle);
     P.headPitch -= 0.12f * c.bristle;
+    // Eating: crouched over the heap, head down, jaw working.
+    P.hipHeight = glm::mix(P.hipHeight, 0.14f, c.chew);
+    P.bodyPitch -= 0.3f * c.chew;
+    P.headPitch -= c.chew * (0.75f + 0.1f * std::sin(P.time * 11.0f));
+    P.tailUp = glm::mix(P.tailUp, 0.35f, c.chew);
+    P.tailSway = glm::mix(P.tailSway, 0.12f, c.chew);
     if (c.swatTime < kSwatDuration) {
         P.swat = std::max(c.swatTime / kSwatDuration, 1e-3f);
         P.swatSide = c.swatSide;

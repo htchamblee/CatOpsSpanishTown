@@ -1,5 +1,6 @@
 // cats.h - the neighbourhood's other cats: strays and porch cats that wander, loaf,
-// groom, nap, greet the kitten, watch her warily, or hiss and swat at her.
+// groom, nap, greet the kitten, watch her warily, or hiss and swat at her. When they're
+// hungry they go for Miss Odile's kibble piles (people.h) too.
 //
 // They reuse the player's cat model (cat_model.h) with their own coats and size.
 // FUTURE(AI): Mom is out here somewhere; she would be one of these.
@@ -15,9 +16,10 @@ namespace catops {
 
 class World;
 struct Dog;
+struct FoodPile;
 
 enum class CatTemper { Friendly, Skittish, Territorial };
-enum class CatMood { Wander, Loaf, Groom, Nap, Greet, Watch, Hiss, Flee };
+enum class CatMood { Wander, Loaf, Groom, Nap, Greet, Watch, Hiss, Flee, Eat };
 
 struct NpcCat {
     std::string name;
@@ -41,8 +43,20 @@ struct NpcCat {
     float grudge = 0.0f;         // seconds a swatted friendly cat stays wary
     float chatCooldown = 0.0f;   // seconds before this cat triggers another HUD message
 
+    // Kibble (Miss Odile's piles): a hungry cat that smells one trots over and eats it.
+    float full = 0.0f;           // seconds until it's hungry again
+    glm::vec2 foodAt{0.0f};      // the pile it's after (Eat)
+    bool eating = false;         // there, head down in it
+    float detour = 0.0f;         // seconds left walking round something in the way
+    glm::vec2 detourDir{0.0f};
+    std::vector<glm::vec2> path; // planned route (kibble trips and the walk home), followed from pathIdx
+    size_t pathIdx = 0;
+    glm::vec2 pathGoal{1e9f};
+    glm::vec2 skipAt{1e9f};      // a pile it couldn't get to, left alone for skipTimer seconds
+    float skipTimer = 0.0f;
+
     // Smoothed posture (0..1)
-    float sit = 0.0f, loaf = 0.0f, nap = 0.0f, groom = 0.0f, bristle = 0.0f;
+    float sit = 0.0f, loaf = 0.0f, nap = 0.0f, groom = 0.0f, bristle = 0.0f, chew = 0.0f;
 
     glm::vec3 fur{0.5f}, belly{0.9f}, eyes{0.8f, 0.7f, 0.2f};
     float scale = 1.25f;
@@ -50,7 +64,7 @@ struct NpcCat {
 };
 
 struct CatEvent {
-    enum Kind { Greeted, Hissed, SwattedYou, Yowled } kind;
+    enum Kind { Greeted, Hissed, SwattedYou, Yowled, Eating } kind;
     std::string name;
     glm::vec3 pos;
     glm::vec2 push{0.0f};        // SwattedYou: shove for the kitten (m/s)
@@ -62,8 +76,9 @@ public:
     void spawn(const World& world);
 
     // catVis is Player::vis.value (0..1.5), catNoise Player::noise (0..1), catSpeed m/s.
+    // Hungry cats go for kibble piles in food, eat them and erase them.
     void update(float dt, const glm::vec3& catPos, float catVis, float catNoise, float catSpeed,
-                const std::vector<Dog>& dogs, const World& world);
+                const std::vector<Dog>& dogs, std::vector<FoodPile>& food, const World& world);
 
     // The kitten swats: cats within reach in a 90-degree arc react. Returns how many were hit.
     int swattedBy(const glm::vec3& catPos, float catYaw);
@@ -80,7 +95,7 @@ public:
 
 private:
     void think(NpcCat& c, float dt, const glm::vec3& catPos, float catVis, float catNoise, float catSpeed,
-               const std::vector<Dog>& dogs);
+               const std::vector<Dog>& dogs, std::vector<FoodPile>& food, const World& world);
     void move(NpcCat& c, glm::vec2 dir, float spd, float dt, const World& world);
     CatPose pose(const NpcCat& c, float time) const;
 
