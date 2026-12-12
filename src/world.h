@@ -164,13 +164,16 @@ struct OsmBuilding {
 };
 struct OsmRect { float x0, z0, x1, z1; };
 // Street View details for an OSM footprint (N 7th St so far; see neighborhood.cpp).
-enum class OsmStyle { Shotgun, Camelback, Bungalow, TwoStory, Apartment, Cottage, Civic, Pavilion };
+// Custom: the footprint is modelled by hand elsewhere (N 5th's Capitol View, the parking deck...).
+enum class OsmStyle { Shotgun, Camelback, Bungalow, TwoStory, Apartment, Cottage, Civic, Pavilion, Custom };
 enum OsmExtras : uint32_t {
     OX_IVY_WALL = 1u,      // tall masonry wall grown over with ivy along the front, wooden gate
     OX_PILLAR_WALL = 2u,   // low stucco wall with white pillars
     OX_BRICK_WALL = 4u,    // brick knee wall with an open gate
     OX_PAD = 8u,           // concrete parking pad across the front yard
     OX_YARD_TREE = 16u,    // big tree in the front yard
+    OX_BRICK_IRON = 32u,   // brick knee wall topped with an iron fence
+    OX_BANANA = 64u,       // a clump of banana plants in the front corner of the yard
 };
 struct OsmOverride {
     float x, z;            // a point inside the OSM footprint it applies to
@@ -322,6 +325,19 @@ private:
     void buildCobraHead(const glm::vec3& poleBase);   // street light on a pole, arm toward +x
     void buildLampPost(const glm::vec3& base);        // ornamental park lamp post
     void buildSeventhStreet();
+    void buildFifthStreet();                          // N 5th from Street View (neighborhood.cpp)
+    void buildCapitolView();
+    void buildParkingDeck(const OsmBuilding& b);
+    void buildSpanishTownRdWest();                    // Spanish Town Rd, N 3rd to N 5th (spanish_town_rd.cpp)
+    void buildBanana(const glm::vec3& base, float scale);   // banana plant (no collider; the cat hides in it)
+    void buildMagnolia(const glm::vec3& base, float scale);  // southern magnolia: dense, dark, glossy
+    void buildConifer(const glm::vec3& base, float h);       // little juniper / Christmas-tree shape
+    void buildWreathLamp(const glm::vec3& base, const glm::vec3& facing);   // park lamp, holiday wreath and red bow
+    void buildBench(const glm::vec3& center, const glm::vec3& facing);
+    void buildTrashCan(const glm::vec3& base);
+    void buildCarAcross(const glm::vec3& center, bool facingEast, const glm::vec4& color, int type);
+    // Run a builder for its random draws only: everything it adds is thrown away.
+    void discardBuild(const std::function<void()>& build);
     void buildOsmStreetDressing(Rng& rng);
     void buildOsmAreas(Rng& rng);
     Lot makeLot(const Parcel& p, float lotStart, float lotEnd) const;
@@ -368,6 +384,8 @@ private:
     std::vector<SceneInstance> instances_;
     StaticScene scene_;
     bool buildingProto_ = false, collidersOnly_ = false;
+    bool colSwap_ = false;      // collider(): mirror x and z about colPivot_ (cars parked across a street)
+    glm::vec2 colPivot_{0.0f};
     int boxProtos_[32];
     std::vector<int> oakProtos_, crapeProtos_, bushProtos_[2];
     int flamingoProto_ = -1, carProtos_[3] = {-1, -1, -1};

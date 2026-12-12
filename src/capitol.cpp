@@ -95,6 +95,7 @@ void World::buildRibbon(const CapPath& p, float y, float hw, const glm::vec4& co
         glm::vec2 a = point(p, i), b = point(p, i + 1);
         glm::vec2 mid = (a + b) * 0.5f;
         if (p.kind <= 1 && inCapitol(mid.x, mid.y, -1.0f, false)) continue;   // the entrance walk under the building
+        if (p.kind <= 1 && mid.y > -9.5f && mid.x < -356.0f) continue;      // Spanish Town Rd and its sidewalk are real now (west_end.cpp)
         float len = glm::length(b - a);
         if (len < 0.05f) continue;
         glm::vec2 d = (b - a) / len, n(-d.y, d.x);
@@ -119,7 +120,7 @@ void World::buildCapitolGrounds() {
         collider({r.x0, -5.0f, r.z0}, {r.x1, 30.0f, r.z1}, glm::vec3(water), COL_SOLID | COL_NO_CAMERA);
     // The lawn beyond the street grid is one big visual slab (buildGround); give the
     // walkable grounds a floor at lawn height.
-    collider({kWestWall - 2.0f, -1.0f, kNorthWall - 2.0f}, {kGridX0, kCurbTop, -6.0f}, glm::vec3(kGrass), COL_SOLID);
+    collider({kWestWall - 2.0f, -1.0f, kNorthWall - 2.0f}, {kGridX0, kCurbTop, -11.0f}, glm::vec3(kGrass), COL_SOLID);
     collider({kGridX0, -1.0f, kNorthWall - 2.0f}, {kNinthX + 10.0f, kCurbTop, kGridZ0}, glm::vec3(kGrass), COL_SOLID);
     for (const CapPath& p : kCapPaths) {
         if (p.kind != 3) continue;

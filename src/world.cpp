@@ -138,6 +138,12 @@ bool alongZ(Street s) { return s != Street::SpanishTownRdSouth && s != Street::N
 // ============================================================================
 void World::collider(const glm::vec3& mn, const glm::vec3& mx, const glm::vec3& color, uint32_t flags) {
     if (buildingProto_) return;
+    if (colSwap_) {   // a quarter turn for a left-right symmetric model: swap x and z about the pivot
+        auto sw = [&](const glm::vec3& p) { return glm::vec3(colPivot_.x + (p.z - colPivot_.y), p.y, colPivot_.y + (p.x - colPivot_.x)); };
+        glm::vec3 a = sw(mn), b = sw(mx);
+        boxes_.push_back({glm::min(a, b), glm::max(a, b), color, flags});
+        return;
+    }
     boxes_.push_back({glm::min(mn, mx), glm::max(mn, mx), color, flags});
 }
 void World::visual(const glm::vec3& mn, const glm::vec3& mx, const glm::vec4& color, int mat) {
@@ -222,10 +228,12 @@ void World::addInstance(int proto, const glm::mat4& model, const glm::vec4& tint
 int World::makeProto(const std::function<void()>& build) {
     MeshBuilder saved;
     std::swap(saved, mesh_);
-    const bool was = buildingProto_;
+    const bool was = buildingProto_, wasCo = collidersOnly_;
     buildingProto_ = true;
+    collidersOnly_ = false;   // a prototype first needed inside collidersOnly() still gets its geometry
     build();
     buildingProto_ = was;
+    collidersOnly_ = wasCo;
     protoMeshes_.push_back(std::move(mesh_));
     mesh_ = std::move(saved);
     return int(protoMeshes_.size()) - 1;
@@ -234,10 +242,21 @@ int World::makeProto(const std::function<void()>& build) {
 void World::collidersOnly(const std::function<void()>& build) {
     MeshBuilder saved;
     std::swap(saved, mesh_);
+    const bool was = collidersOnly_;   // nests (discardBuild around a builder that parks cars)
     collidersOnly_ = true;
     build();
-    collidersOnly_ = false;
+    collidersOnly_ = was;
     mesh_ = std::move(saved);   // anything emitted was scratch
+}
+
+void World::discardBuild(const std::function<void()>& build) {
+    const size_t nb = boxes_.size(), nz = zones_.size(), nd = doors_.size(), nl = lamps_.size(), ndog = dogs_.size();
+    collidersOnly(build);
+    boxes_.resize(nb);
+    zones_.resize(nz);
+    doors_.resize(nd);
+    lamps_.resize(nl);
+    dogs_.resize(ndog);
 }
 
 // A raised city block between curb lines x0..x1 / z0..z1. Each edge gets an
@@ -1264,6 +1283,18 @@ void World::buildCar(const glm::vec3& c, bool facingSouth, const glm::vec4& colo
     if (carProtos_[type] < 0) carProtos_[type] = makeProto([&] { buildCarGeometry(glm::vec3(0.0f), false, glm::vec4(1.0f), type); });
     collidersOnly([&] { buildCarGeometry(c, facingSouth, color, type); });
     glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), c), facingSouth ? PI : 0.0f, UP);
+    addInstance(carProtos_[type], m, glm::vec4(glm::vec3(color), 1.0f), false);
+}
+
+// A car parked across a north-south line: nose east or west (the model is left-right
+// symmetric, so its colliders are the north-south ones with x and z swapped).
+void World::buildCarAcross(const glm::vec3& c, bool facingEast, const glm::vec4& color, int type) {
+    if (carProtos_[type] < 0) carProtos_[type] = makeProto([&] { buildCarGeometry(glm::vec3(0.0f), false, glm::vec4(1.0f), type); });
+    colSwap_ = true;
+    colPivot_ = {c.x, c.z};
+    collidersOnly([&] { buildCarGeometry(c, facingEast, color, type); });
+    colSwap_ = false;
+    glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), c), facingEast ? -PI * 0.5f : PI * 0.5f, UP);
     addInstance(carProtos_[type], m, glm::vec4(glm::vec3(color), 1.0f), false);
 }
 

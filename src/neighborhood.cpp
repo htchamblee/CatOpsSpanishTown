@@ -64,6 +64,30 @@ const OsmOverride kStreetView[] = {
     {-158.0f, -26.0f, OsmStyle::Bungalow, 0xE8C95A, 0x4A4B50, PF_FRONTGABLE | PF_DORMER | PF_PICKET | PF_MARKER, 2, 0, "659", 0},  // yellow Craftsman, NW corner (#13)
 };
 
+// ----------------------------------------------------------------------------
+// N 5th St from a 23-frame Street View walk (November 2025), Spanish Town Rd to State
+// Capitol Dr. These footprints are built from their own random stream (the generic
+// build still runs, discarded, so the rest of the map keeps its randomness). Custom
+// ones are modelled by hand in buildFifthStreet().
+// ----------------------------------------------------------------------------
+const OsmOverride kFifthStreet[] = {
+    {-336.0f, -16.0f, OsmStyle::TwoStory, 0xEFEFEA, 0x4A4B50, PF_HIP, 1, 0, "800", OX_BRICK_IRON | OX_BANANA},   // white, brick wall and iron fence (#2)
+    {-330.0f, 18.0f, OsmStyle::TwoStory, 0x8EA4C6, 0x4A4B50, PF_PICKET, 3, 0, "500", OX_BANANA},               // blue, picket fence, SE corner of Spanish Town Rd
+    {-335.0f, -64.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},   // Capitol View apartments (#3, #4)
+    {-318.0f, -63.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},
+    {-335.0f, -44.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},
+    {-318.0f, -44.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},
+    {-306.0f, -54.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},
+    {-340.0f, -90.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},   // 898 and its garage (#5, #6)
+    {-300.0f, -140.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},  // the parking deck north of Lakeland (#7-#10)
+};
+
+const OsmOverride* findFifth(const OsmBuilding& b) {
+    for (const OsmOverride& o : kFifthStreet)
+        if (o.x > b.x0 && o.x < b.x1 && o.z > b.z0 && o.z < b.z1) return &o;
+    return nullptr;
+}
+
 const OsmOverride* findOverride(const OsmBuilding& b) {
     for (const OsmOverride& o : kStreetView)
         if (o.x > b.x0 && o.x < b.x1 && o.z > b.z0 && o.z < b.z1) return &o;
@@ -161,7 +185,7 @@ void World::buildGround() {
     mesh_.groundRect(kOsmX0, kOsmZ0, 260.0f, kOsmZ1, 0.0f, kAsphalt, MAT_ASPHALT);
     // Beyond the mapped region: lawns and parkland to the horizon (Capitol grounds to the north-west).
     const float F = 900.0f;
-    visual({-F, 0.0f, -F}, {kOsmX0, kCurbTop, F}, kGrass, MAT_GRASS);
+    buildSpanishTownRdWest();   // west of the grid: Spanish Town Rd to N 3rd, the Capitol grounds' lawn (west_end.cpp)
     visual({kOsmX0, 0.0f, -F}, {kI110West, kCurbTop, kOsmZ0}, kGrass, MAT_GRASS);   // I-110's corridor stays open
     visual({kI110East, 0.0f, -F}, {F, kCurbTop, kOsmZ0}, kGrass, MAT_GRASS);
     visual({kI110West, 0.0f, -F}, {kI110East, kCurbTop, -560.0f}, kGrass, MAT_GRASS);
@@ -248,19 +272,29 @@ void World::buildGround() {
 // ============================================================================
 void World::buildNeighborhood() {
     Rng rng(1891);   // fixed seed, independent of world.cpp's stream
+    Rng fifthRng(505);
     for (size_t i = 0; i < countOf(kOsmBuildings); ++i) {
         const OsmBuilding& b = kOsmBuildings[i];
         const float w = b.x1 - b.x0, d = b.z1 - b.z0;
         const OsmOverride* ov = findOverride(b);
-        if (ov && ov->style == OsmStyle::Pavilion) buildPavilion(b);
-        else if (ov && ov->style == OsmStyle::Civic) buildCivicBlock(b, rng, ov);
-        else if (ov) buildOsmHouse(b, int(i), rng, ov);
-        else if (b.kind == 3 || b.rectCount > 0) buildCivicBlock(b, rng);
-        else if (b.kind == 2 || w * d < 28.0f || (b.rear && w * d < 75.0f)) buildOutbuilding(b, rng);
-        else buildOsmHouse(b, int(i), rng, nullptr);
+        auto build = [&] {
+            if (ov && ov->style == OsmStyle::Pavilion) buildPavilion(b);
+            else if (ov && ov->style == OsmStyle::Civic) buildCivicBlock(b, rng, ov);
+            else if (ov) buildOsmHouse(b, int(i), rng, ov);
+            else if (b.kind == 3 || b.rectCount > 0) buildCivicBlock(b, rng);
+            else if (b.kind == 2 || w * d < 28.0f || (b.rear && w * d < 75.0f)) buildOutbuilding(b, rng);
+            else buildOsmHouse(b, int(i), rng, nullptr);
+        };
+        if (const OsmOverride* f = findFifth(b)) {
+            discardBuild(build);   // same draws as before, nothing kept
+            if (f->style != OsmStyle::Custom) buildOsmHouse(b, int(i), fifthRng, f);
+            continue;
+        }
+        build();
     }
     buildOsmAreas(rng);
     buildSeventhStreet();
+    buildFifthStreet();
     buildOsmStreetDressing(rng);
 }
 
@@ -333,6 +367,10 @@ void World::buildOsmHouse(const OsmBuilding& mapped, int index, Rng& rng, const 
     else info = buildShotgun(lot, h, rng, false);
 
     if (o.rear) return;
+    // Spanish Town's banana plants: a clump in the front corner of some yards (placed by a
+    // hash of the lot, so the layout stream is untouched).
+    if (h.front > 2.4f && posHash(lot.p(0.0f, 0.0f, 0.0f), 21) % 7u == 0u)
+        buildBanana(lot.p(std::min(1.3f, h.front * 0.5f), kCurbTop, lot.width - 1.0f), 0.9f);
     // Front fence for some houses (not when the house sits right on the property line).
     if (h.front > 2.0f && rng.chance(0.22f)) {
         int style = rng.chance(0.55f) ? FENCE_PICKET : FENCE_IRON;
@@ -483,6 +521,17 @@ void World::buildFrontExtras(const Lot& lot, const HouseInfo& info, const HouseS
         });
         for (float b : {g0, g1}) lotSolid(lot, 0.1f, 0.5f, kCurbTop, kCurbTop + 1.2f, b - 0.2f, b + 0.2f, kBrick, MAT_BRICK);
     }
+    if (extras & OX_BRICK_IRON) {   // brick knee wall with an iron fence on it (800 N 5th)
+        alongFront(0.3f, [&](float a, float b0, float b1) {
+            lotSolid(lot, a - 0.15f, a + 0.15f, kCurbTop, kCurbTop + 0.6f, b0, b1, kBrick, MAT_BRICK);
+            buildFence(lot.p(a, kCurbTop + 0.6f, b0), lot.p(a, kCurbTop + 0.6f, b1), 1.0f, FENCE_IRON, hexColor(0x1C1C1E));
+        });
+    }
+    if (extras & OX_BANANA) {   // banana plants in the front corner, and a smaller one beside them
+        const float a = std::max(0.9f, std::min(1.4f, info.frontA * 0.5f));
+        buildBanana(lot.p(a, kCurbTop, 1.0f), 1.05f);
+        buildBanana(lot.p(a + 0.4f, kCurbTop, 2.3f), 0.75f);
+    }
     if (extras & OX_PAD)   // concrete pad across the front yard (the cars park on it)
         lotVisual(lot, 0.0f, std::max(0.5f, info.frontA - 0.1f), kCurbTop, kCurbTop + 0.014f, h.b0, h.b1, kConcrete, MAT_CONCRETE);
     if ((extras & OX_YARD_TREE) && info.frontA > 3.0f)
@@ -595,6 +644,341 @@ void World::buildSeventhStreet() {
 }
 
 // ============================================================================
+// N 5th St from the Street View walk: Spanish Town Rd to State Capitol Dr.
+// ============================================================================
+namespace {
+constexpr float kFifthEastCurb = kOsmX_5th + 4.0f, kFifthWestCurb = kOsmX_5th - 4.0f;
+constexpr float kStall = 2.7f, kStallDepth = 4.8f;
+}
+
+// Capitol View: two cream, flat-roofed two-storey wings either side of a lawn
+// courtyard with brick paths, joined at the back. Little green gables over the doors,
+// banana plants against the street ends, the sign on its pillar with balloons (#3, #4).
+void World::buildCapitolView() {
+    const OsmRect wings[] = {{-343.26f, -68.41f, -326.33f, -60.0f}, {-326.4f, -67.85f, -309.2f, -59.32f},
+                             {-343.36f, -48.04f, -326.31f, -39.46f}, {-326.4f, -48.72f, -309.33f, -40.46f},
+                             {-309.32f, -59.35f, -304.28f, -48.78f}};
+    const glm::vec4 cream = hexColor(0xE8E3D4), cap = hexColor(0xF1EEE6), frame = hexColor(0xF6F5F0), canopy = hexColor(0x3F6B4E),
+                    door = hexColor(0x3B4A44), brick = hexColor(0x9A5A48);
+    const float H = kCurbTop + 6.3f, courtZ0 = -59.32f, courtZ1 = -48.72f;
+    auto insideOther = [&](const OsmRect* self, float x, float z) {
+        for (const OsmRect& q : wings)
+            if (&q != self && x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) return true;
+        return false;
+    };
+    int k = 0;
+    for (const OsmRect& r : wings) {
+        solid({r.x0, kCurbTop, r.z0}, {r.x1, H, r.z1}, cream, MAT_CONCRETE);
+        visual({r.x0 - 0.1f, H, r.z0 - 0.1f}, {r.x1 + 0.1f, H + 0.25f + 0.004f * float(k++), r.z1 + 0.1f}, cap, MAT_CONCRETE);
+        // Windows (doors with gables on the courtyard at ground level).
+        auto face = [&](bool alongX, float fixed, float a0, float a1, float out) {
+            const float len = a1 - a0;
+            if (len < 2.5f) return;
+            const int n = std::max(1, int(len / 3.0f));
+            const float step = len / float(n);
+            const float fz = alongX ? fixed + out * 0.5f : 0.0f;
+            const bool court = alongX && fz > courtZ0 && fz < courtZ1 ? true : (!alongX && out < 0.0f && fixed > -310.0f);
+            for (int i = 0; i < n; ++i) {
+                const float c = a0 + step * (float(i) + 0.5f);
+                const glm::vec2 probe = alongX ? glm::vec2(c, fixed + out * 0.5f) : glm::vec2(fixed + out * 0.5f, c);
+                if (insideOther(&r, probe.x, probe.y)) continue;
+                auto put = [&](float y0, float y1, float hw, float off, const glm::vec4& col, int mat) {
+                    glm::vec3 a = alongX ? glm::vec3(c - hw, y0, fixed) : glm::vec3(fixed, y0, c - hw);
+                    glm::vec3 b = alongX ? glm::vec3(c + hw, y1, fixed + out * off) : glm::vec3(fixed + out * off, y1, c + hw);
+                    visual(a, b, col, mat);
+                };
+                for (int fl = 0; fl < 2; ++fl) {
+                    const float y0 = kCurbTop + 0.9f + 3.1f * float(fl);
+                    if (fl == 0 && court && i % 2 == 0) {   // a door under a little green gable
+                        put(kCurbTop, kCurbTop + 2.15f, 0.62f, 0.03f, frame, MAT_PAINT);
+                        put(kCurbTop, kCurbTop + 2.05f, 0.5f, 0.05f, door, MAT_WOOD);
+                        const glm::vec3 o = alongX ? glm::vec3(c, 0.0f, fixed) : glm::vec3(fixed, 0.0f, c);
+                        const glm::vec3 d = alongX ? glm::vec3(0, 0, out) : glm::vec3(out, 0, 0), side = alongX ? glm::vec3(1, 0, 0) : glm::vec3(0, 0, 1);
+                        const glm::vec3 m0 = o + d * 0.0f - side * 0.85f + UP * (kCurbTop + 2.45f), m1 = o + d * 1.1f + side * 0.85f + UP * (kCurbTop + 2.45f);
+                        mesh_.gableRoof(glm::min(m0, m1), glm::max(m0, m1), 0.5f, alongX, canopy, frame, MAT_PAINT);
+                        for (float sg : {-0.75f, 0.75f}) {
+                            const glm::vec3 p = o + d * 1.0f + side * sg;
+                            solid(p - glm::vec3(0.05f, 0.0f, 0.05f) + UP * kCurbTop, p + glm::vec3(0.05f, 0.0f, 0.05f) + UP * (kCurbTop + 2.45f), frame, MAT_PAINT);
+                        }
+                        continue;
+                    }
+                    put(y0 - 0.1f, y0 + 1.45f, 0.65f, 0.03f, frame, MAT_PAINT);
+                    put(y0, y0 + 1.35f, 0.55f, 0.05f, kGlass, MAT_GLASS);
+                }
+            }
+        };
+        face(true, r.z0, r.x0, r.x1, -1.0f);
+        face(true, r.z1, r.x0, r.x1, 1.0f);
+        face(false, r.x0, r.z0, r.z1, -1.0f);
+        face(false, r.x1, r.z0, r.z1, 1.0f);
+    }
+    // Courtyard: brick walk up the middle, spurs to the doors.
+    const float midZ = (courtZ0 + courtZ1) * 0.5f, prop = kFifthEastCurb + 1.6f + 1.3f;
+    visual({prop, kCurbTop, midZ - 0.8f}, {-309.3f, kCurbTop + 0.011f, midZ + 0.8f}, brick, MAT_BRICK);
+    for (float x : {-339.0f, -330.5f, -322.0f, -313.4f}) {
+        visual({x - 0.55f, kCurbTop, -60.0f}, {x + 0.55f, kCurbTop + 0.01f, midZ - 0.8f}, brick, MAT_BRICK);
+        visual({x - 0.55f, kCurbTop, midZ + 0.8f}, {x + 0.55f, kCurbTop + 0.01f, -48.04f}, brick, MAT_BRICK);
+    }
+    // The sign and its pillar, with a bunch of balloons; FOR RENT at its foot.
+    solid({-344.95f, kCurbTop, -57.55f}, {-344.45f, kCurbTop + 1.9f, -57.05f}, frame, MAT_CONCRETE);
+    buildSign({-344.65f, kCurbTop + 1.0f, -58.75f}, {-1, 0, 0}, 1.7f, 0.65f, {"CAPITOL", "VIEW"}, hexColor(0xD8D3C6), hexColor(0x2A2E33));
+    const uint32_t balloons[] = {0xF07A28, 0x8BC34A, 0xF4F4F0, 0xC0C4C8, 0xF2994A};
+    for (int i = 0; i < 5; ++i) {
+        const glm::vec3 tie(-344.7f, kCurbTop + 1.9f, -57.3f);
+        const float a = float(i) * 1.26f;
+        const glm::vec3 b = tie + glm::vec3(std::cos(a) * 0.35f, 0.75f + 0.12f * float(i % 3), std::sin(a) * 0.35f);
+        mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), b), {0.17f, 0.21f, 0.17f}, hexColor(balloons[i]), MAT_PAINT, 8, 6);
+        beam(tie, b - glm::vec3(0.0f, 0.2f, 0.0f), 0.008f, hexColor(0xE0E0E0), MAT_FLAT);
+    }
+    buildSign({-344.9f, kCurbTop + 0.5f, -51.6f}, {-1, 0, 0}, 0.62f, 0.36f, {"FOR RENT"}, hexColor(0x1F3B2C), hexColor(0xF2F2EE));
+    // Banana plants against both street ends (#3, #4), a shrub, the bins and the dumpster.
+    for (float z : {-66.6f, -63.2f}) buildBanana({-344.6f, kCurbTop, z}, z < -65.0f ? 1.1f : 0.85f);
+    for (float z : {-46.8f, -43.5f, -40.6f}) buildBanana({-344.55f, kCurbTop, z}, z > -42.0f ? 0.9f : 1.15f);
+    Rng r(4401);
+    buildBush({-344.5f, kCurbTop, -61.3f}, 0.6f, false, r);
+    for (float z : {-70.3f, -69.4f}) {
+        solid({-344.95f, kCurbTop, z - 0.35f}, {-344.3f, kCurbTop + 1.0f, z + 0.35f}, hexColor(0x2A2B2D), MAT_PAINT);
+        visual({-345.0f, kCurbTop + 1.0f, z - 0.38f}, {-344.25f, kCurbTop + 1.06f, z + 0.38f}, hexColor(0x1C1D1F), MAT_PAINT);
+    }
+    solid({-342.2f, kCurbTop, -71.6f}, {-340.0f, kCurbTop + 1.25f, -69.7f}, hexColor(0x2F6B45), MAT_METAL);
+    visual({-342.3f, kCurbTop + 1.25f, -71.7f}, {-339.9f, kCurbTop + 1.32f, -69.6f}, hexColor(0x26573A), MAT_METAL);
+}
+
+// The open two-level parking deck north of Lakeland: concrete knee walls and a deep
+// fascia that doubles as the top deck's parapet, columns, a lower level the cat can
+// slip into, cars on both levels, chain-link along the top's north side and wooden
+// stairs up from the fenced lawn next door (#7-#10).
+void World::buildParkingDeck(const OsmBuilding& b) {
+    std::vector<OsmRect> rects;
+    for (int i = 0; i < b.rectCount; ++i) rects.push_back(kOsmRects[b.firstRect + i]);
+    const glm::vec4 conc = hexColor(0xD9D6CF), dark = hexColor(0x9C9A94), white = hexColor(0xF0F0EA), chain = hexColor(0x8E9296);
+    const float D0 = kCurbTop + 2.55f, D1 = kCurbTop + 2.9f, knee = kCurbTop + 0.95f, fas0 = kCurbTop + 2.35f, fas1 = kCurbTop + 3.95f;
+    const float stairX0 = -345.0f, stairX1 = -343.4f, entZ0 = -166.5f, entZ1 = -160.5f;
+    auto inOther = [&](const OsmRect* self, float x, float z) {
+        for (const OsmRect& q : rects)
+            if (&q != self && x > q.x0 - 0.01f && x < q.x1 + 0.01f && z > q.z0 - 0.01f && z < q.z1 + 0.01f) return true;
+        return false;
+    };
+    Rng rng(4402);
+    for (const OsmRect& r : rects) {
+        visual({r.x0, kCurbTop, r.z0}, {r.x1, kCurbTop + 0.012f, r.z1}, dark, MAT_CONCRETE);    // lower floor
+        solid({r.x0, D0, r.z0}, {r.x1, D1, r.z1}, conc, MAT_CONCRETE);                           // the deck
+        // Perimeter, run by run along each face (faces shared with another rectangle stay open).
+        auto face = [&](bool alongX, float fixed, float a0, float a1, float out) {
+            const float stepLen = 0.5f;
+            float runStart = a0;
+            bool inRun = false;
+            auto wall = [&](float u0, float u1) {
+                if (u1 - u0 < 0.05f) return;
+                auto box = [&](float v0, float v1, float y0, float y1, float t0, float t1, const glm::vec4& c) {
+                    const float f0 = fixed - out * t1, f1 = fixed - out * t0;
+                    glm::vec3 mn = alongX ? glm::vec3(v0, y0, std::min(f0, f1)) : glm::vec3(std::min(f0, f1), y0, v0);
+                    glm::vec3 mx = alongX ? glm::vec3(v1, y1, std::max(f0, f1)) : glm::vec3(std::max(f0, f1), y1, v1);
+                    solid(mn, mx, c, MAT_CONCRETE);
+                };
+                // Fascia (parapet), with a gap where the stairs land.
+                const bool stairFace = alongX && out < 0.0f && std::fabs(fixed - r.z0) < 0.01f && r.x0 < stairX0;
+                if (stairFace && u0 < stairX0 && u1 > stairX1) {
+                    box(u0, stairX0 - 0.2f, fas0, fas1, 0.0f, 0.3f, conc);
+                    box(stairX1 + 0.2f, u1, fas0, fas1, 0.0f, 0.3f, conc);
+                } else {
+                    box(u0, u1, fas0, fas1, 0.0f, 0.3f, conc);
+                }
+                // Knee wall, with the lower level's entrance on N 5th.
+                const bool entFace = !alongX && out < 0.0f && fixed < -345.0f;
+                if (entFace && u0 < entZ0 && u1 > entZ1) {
+                    box(u0, entZ0, kCurbTop, knee, 0.0f, 0.25f, conc);
+                    box(entZ1, u1, kCurbTop, knee, 0.0f, 0.25f, conc);
+                } else {
+                    box(u0, u1, kCurbTop, knee, 0.0f, 0.25f, conc);
+                }
+                // Columns between knee wall and fascia.
+                const int n = std::max(1, int((u1 - u0) / 7.5f));
+                for (int i = 0; i <= n; ++i) {
+                    const float u = u0 + (u1 - u0) * float(i) / float(n);
+                    if (entFace && u > entZ0 - 0.4f && u < entZ1 + 0.4f) continue;
+                    box(std::max(u0, u - 0.25f), std::min(u1, u + 0.25f), knee, fas0, 0.0f, 0.5f, conc);
+                }
+            };
+            for (float u = a0; u <= a1 + 1e-3f; u += stepLen) {
+                const float uc = std::min(u + stepLen * 0.5f, a1);
+                const glm::vec2 probe = alongX ? glm::vec2(uc, fixed + out * 0.3f) : glm::vec2(fixed + out * 0.3f, uc);
+                const bool outer = u < a1 && !inOther(&r, probe.x, probe.y);
+                if (outer && !inRun) { runStart = u; inRun = true; }
+                if (!outer && inRun) { wall(runStart, std::min(u, a1)); inRun = false; }
+            }
+            if (inRun) wall(runStart, a1);
+        };
+        face(true, r.z0, r.x0, r.x1, -1.0f);
+        face(true, r.z1, r.x0, r.x1, 1.0f);
+        face(false, r.x0, r.z0, r.z1, -1.0f);
+        face(false, r.x1, r.z0, r.z1, 1.0f);
+        // Interior columns.
+        for (float x = r.x0 + 9.0f; x < r.x1 - 2.0f; x += 9.0f)
+            for (float z = r.z0 + 8.0f; z < r.z1 - 2.0f; z += 8.5f)
+                solid({x - 0.25f, kCurbTop, z - 0.25f}, {x + 0.25f, D0, z + 0.25f}, conc, MAT_CONCRETE);
+        // Stalls and cars: rows along the long sides of each level.
+        if (r.x1 - r.x0 < 8.0f) continue;
+        for (float z : {r.z0 + 3.0f, r.z1 - 3.0f}) {
+            for (float x = r.x0 + 2.0f; x < r.x1 - 1.6f; x += 2.7f) {
+                mesh_.groundRect(x - 1.4f, z - 2.4f, x - 1.3f, z + 2.4f, D1 + 0.003f, white, MAT_FLAT);
+                const bool south = z > (r.z0 + r.z1) * 0.5f;
+                if (rng.chance(0.4f)) buildCar({x, D1, z}, south, hexColor(kCarPalette[size_t(rng.irange(0, 7))]), rng.irange(0, 2));
+                if (!(r.x0 < -344.0f && x < -340.0f) && rng.chance(0.5f))
+                    buildCar({x, kCurbTop + 0.012f, z}, south, hexColor(kCarPalette[size_t(rng.irange(0, 7))]), rng.irange(0, 2));
+            }
+        }
+    }
+    // Chain-link along the top deck's north edge and the north end of its N 5th side.
+    const OsmRect& a = rects[0];
+    buildFence({a.x0 + 0.15f, fas1, a.z0 + 0.15f}, {stairX0 - 0.2f, fas1, a.z0 + 0.15f}, 1.6f, FENCE_CHAIN, chain);
+    buildFence({stairX1 + 0.2f, fas1, a.z0 + 0.15f}, {-298.4f, fas1, a.z0 + 0.15f}, 1.6f, FENCE_CHAIN, chain);
+    buildFence({a.x0 + 0.15f, fas1, a.z0 + 0.15f}, {a.x0 + 0.15f, fas1, -150.0f}, 1.6f, FENCE_CHAIN, chain);
+    // Wooden stairs from the lawn up to the deck: open treads with yellow nosings.
+    const int steps = 16;
+    const float tread = 0.3f, rise = (D1 - kCurbTop) / float(steps), zTop = a.z0, zBot = zTop - tread * float(steps);
+    const glm::vec4 wood = hexColor(0x8A6E4E), nose = hexColor(0xE8C23A);
+    for (int i = 0; i < steps; ++i) {
+        const float y = kCurbTop + rise * float(i + 1), z0 = zBot + tread * float(i), z1 = z0 + tread;
+        collider({stairX0, kCurbTop, z0}, {stairX1, y, z1}, glm::vec3(wood), COL_SOLID);
+        visual({stairX0, y - 0.05f, z0}, {stairX1, y, z1}, wood, MAT_WOOD);
+        visual({stairX0, y - 0.05f, z0 - 0.005f}, {stairX1, y + 0.003f, z0 + 0.05f}, nose, MAT_PAINT);
+    }
+    for (float x : {stairX0 - 0.05f, stairX1 + 0.05f}) {
+        beam({x, kCurbTop, zBot}, {x, D1, zTop}, 0.08f, wood, MAT_WOOD);   // stringers
+        beam({x, kCurbTop + 0.95f, zBot}, {x, D1 + 0.95f, zTop}, 0.06f, wood, MAT_WOOD);   // handrails
+        for (float t : {0.0f, 0.5f, 1.0f}) {
+            const float z = zBot + (zTop - zBot) * t, y = kCurbTop + (D1 - kCurbTop) * t;
+            beam({x, y, z}, {x, y + 0.95f, z}, 0.06f, wood, MAT_WOOD);
+        }
+    }
+    // The fenced lawn between the deck and State Capitol Dr, with a few dirt piles (#9).
+    const float lx0 = b.x0 - 0.15f, lz0 = b.z0 - 0.1f;
+    buildFence({lx0, kCurbTop, lz0}, {lx0, kCurbTop, zBot - 2.0f}, 1.8f, FENCE_CHAIN, chain);
+    buildFence({lx0, kCurbTop, zBot - 0.2f}, {lx0, kCurbTop, zTop - 0.2f}, 1.8f, FENCE_CHAIN, chain);
+    buildFence({lx0, kCurbTop, lz0}, {-298.4f, kCurbTop, lz0}, 1.8f, FENCE_CHAIN, chain);
+    for (const glm::vec3& m : {glm::vec3(-338.0f, 0, -204.0f), glm::vec3(-333.5f, 0, -206.5f), glm::vec3(-341.5f, 0, -199.0f)})
+        mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), m + glm::vec3(0, kCurbTop, 0)), {1.2f, 0.4f, 0.9f}, hexColor(0x5A4632), MAT_DIRT, 10, 5);
+    // STATE PARKING over the lower level's entrance.
+    const glm::vec3 pc(b.x0 - 0.33f, kCurbTop + 3.15f, (entZ0 + entZ1) * 0.5f);
+    visual(pc - glm::vec3(0.02f, 0.28f, 1.6f), pc + glm::vec3(0.02f, 0.28f, 1.6f), hexColor(0x1F3B5A), MAT_PAINT);
+    const float px = 0.05f, tw = textWidth("STATE PARKING", px) - px;
+    detailText(pc + glm::vec3(-0.03f, 3.5f * px, -tw * 0.5f), {0, 0, 1}, -UP, px, "STATE PARKING", white, MAT_UNLIT);
+    (void)a;
+}
+
+void World::buildFifthStreet() {
+    const OsmStreet* s = findStreet("North 5th Street");
+    if (!s) return;
+    Rng rng(4403);
+    const float eastStrip = kFifthEastCurb + 0.8f, westStrip = kFifthWestCurb - 0.8f, westLawn = kFifthWestCurb - 2.9f;
+    buildCapitolView();
+    for (const OsmBuilding& b : kOsmBuildings)
+        if (std::strcmp(b.label, "INSURANCE BUILDING PARKING") == 0) buildParkingDeck(b);
+
+    // ---- 898: khaki two-storey Craftsman on the Lakeland corner, iron fence round its
+    // yard, a crape myrtle on the corner, and its two-car garage (#5, #6). ----
+    {
+        const OsmBuilding house{-344.61f, -98.93f, -336.61f, -84.93f, 1, 0, 2, kFifthEastCurb + 2.9f, 0, 0, 0, "898"};
+        const OsmOverride ov{-340.0f, -90.0f, OsmStyle::TwoStory, 0xA8A089, 0x5C5A55, PF_FRONTGABLE | PF_IRON, 1, 0, "898", 0};
+        buildOsmHouse(house, 898, rng, &ov);
+        const glm::vec4 siding = hexColor(0xA8A089), white = hexColor(0xF2F2EE);
+        const float x0 = -345.4f, x1 = -339.61f, z0 = -78.93f, z1 = -72.93f, H = kCurbTop + 2.7f;
+        solid({x0, kCurbTop, z0}, {x1, H, z1}, siding, MAT_SIDING);
+        mesh_.gableRoof({x0 - 0.25f, H, z0 - 0.2f}, {x1 + 0.2f, H, z1 + 0.2f}, 1.3f, false, hexColor(0x5C5A55), siding, MAT_SIDING);
+        collider({x0, H, z0}, {x1, H + 0.6f, z1}, glm::vec3(0.36f), COL_SOLID);
+        for (float zc : {-77.35f, -74.5f}) {
+            visual({x0 - 0.05f, kCurbTop, zc - 1.2f}, {x0, kCurbTop + 2.15f, zc + 1.2f}, white, MAT_PAINT);
+            for (float y = kCurbTop + 0.5f; y < kCurbTop + 2.1f; y += 0.52f)
+                visual({x0 - 0.06f, y, zc - 1.15f}, {x0 - 0.05f, y + 0.02f, zc + 1.15f}, hexColor(0xD8D8D2), MAT_PAINT);
+        }
+        visual({x0 - 0.2f, kCurbTop + 2.3f, -75.95f}, {x0, kCurbTop + 2.5f, -75.85f}, hexColor(0x1A1A1A), MAT_METAL);   // barn lamp
+        visual({kFifthEastCurb + 2.9f, kCurbTop, z0}, {x0, kCurbTop + 0.012f, z1}, kConcrete, MAT_CONCRETE);      // apron
+        const glm::vec4 iron = hexColor(0x1C1C1E);
+        buildFence({-345.5f, kCurbTop, -102.2f}, {-334.8f, kCurbTop, -102.2f}, 1.1f, FENCE_IRON, iron);
+        solid({-345.0f, kCurbTop, -101.9f}, {-335.2f, kCurbTop + 0.75f, -101.2f}, hexColor(0x2F5128), MAT_LEAVES);
+        buildCrapeMyrtle({-343.6f, kCurbTop, -100.4f}, rng);
+        for (float z : {-71.0f, -70.2f})   // the garden's own bins by the garage
+            solid({-338.9f, kCurbTop, z - 0.33f}, {-338.3f, kCurbTop + 1.0f, z + 0.33f}, hexColor(0x3A3C3F), MAT_PAINT);
+    }
+
+    // ---- Utility poles down the east strip (#2-#6) ----
+    buildPoleLine(eastStrip, {-9.5f, -32.0f, -57.5f, -82.0f, -103.5f});
+
+    // ---- Head-in stalls on the east side, cars nosed in to the curb; the state's
+    // numbered spaces north of Lakeland start at 563 (#2-#10). ----
+    const glm::vec4 paint = hexColor(0xE8E8E2);
+    const float sx0 = kFifthEastCurb - kStallDepth, carX = kFifthEastCurb - 2.45f;
+    auto stalls = [&](float zFrom, float zTo, std::initializer_list<glm::vec2> gaps, int firstNumber) {
+        int number = firstNumber;
+        for (float z1 = zFrom; z1 - kStall >= zTo - 0.01f; z1 -= kStall) {
+            const float z0 = z1 - kStall, zc = (z0 + z1) * 0.5f;
+            bool gap = false;
+            for (const glm::vec2& g : gaps) gap = gap || (zc > g.x && zc < g.y);
+            if (gap) continue;
+            mesh_.groundRect(sx0, z1 - 0.05f, kFifthEastCurb, z1 + 0.05f, 0.006f, paint, MAT_FLAT);
+            mesh_.groundRect(sx0, z0 - 0.05f, kFifthEastCurb, z0 + 0.05f, 0.006f, paint, MAT_FLAT);
+            if (firstNumber > 0) {
+                const std::string n = std::to_string(number++);
+                const float px = 0.06f, tw = textWidth(n, px) - px;
+                detailText({sx0 + 0.9f, 0.006f + 0.002f, zc - tw * 0.5f}, {0, 0, 1}, {-1, 0, 0}, px, n, paint, MAT_FLAT);
+            }
+            if (rng.chance(0.62f)) {
+                const bool beetle = std::fabs(zc + 54.0f) < 1.4f;   // the white convertible at Capitol View (#4)
+                const glm::vec4 col = beetle ? hexColor(0xF0F0EE) : hexColor(kCarPalette[size_t(rng.irange(0, 7))]);
+                buildCarAcross({carX, 0.0f, zc}, true, col, beetle ? 2 : rng.irange(0, 2));
+            }
+        }
+    };
+    stalls(-9.0f, -101.5f, {glm::vec2(-80.5f, -71.5f)}, 0);
+    stalls(-117.5f, -212.0f, {glm::vec2(-170.0f, -157.0f)}, 563);
+    // (numbers count up from Lakeland: the loop runs north, z decreasing)
+
+    // ---- West side: the Capitol grounds' lawn. Lamp posts at the sidewalk's edge, big
+    // live oaks in mulch rings, shrub masses, and the lot drive behind with cars nosed
+    // in along it (#11-#18). ----
+    for (float z = -14.0f; z > -212.0f; z -= 21.0f) buildLampPost({westLawn + 0.6f, kCurbTop, z});
+    for (float z : {-24.0f, -47.0f, -68.0f, -92.0f, -114.0f, -137.0f, -159.0f, -183.0f, -204.0f}) {
+        const glm::vec3 p(westLawn - 5.5f + rng.range(-0.8f, 0.8f), kCurbTop, z + rng.range(-2.0f, 2.0f));
+        mesh_.cylinder(glm::translate(glm::mat4(1.0f), p), 2.3f, 2.3f, 0.014f, hexColor(0x5A3A26), MAT_DIRT, 14);
+        buildLiveOak(p, rng.range(1.05f, 1.25f), rng);
+    }
+    for (float z : {-35.0f, -80.0f, -101.0f, -126.0f, -170.0f, -193.0f})
+        buildBush({westLawn - 2.2f, kCurbTop, z}, rng.range(0.8f, 1.2f), rng.chance(0.4f), rng);
+    // Steps up the little berm by the oaks (#14).
+    for (int i = 0; i < 4; ++i)
+        solid({westLawn - 8.0f - 0.35f * float(i), kCurbTop, -126.6f}, {westLawn - 7.65f - 0.35f * float(i), kCurbTop + 0.15f * float(i + 1), -125.4f},
+              kConcrete, MAT_CONCRETE);
+    auto driveX = [](float z) { return z < -86.0f ? -377.0f : -377.0f + 6.0f * (z + 86.0f) / 79.0f; };
+    const glm::vec4 lot = hexColor(0x47484B);
+    for (float z = -172.0f; z < -18.0f; z += kStall) {
+        const float dx = driveX(z);
+        for (int side = 0; side < 2; ++side) {
+            if (side == 1 && z > -95.0f) continue;   // east of the drive only where the lawn is wide
+            const float sg = side == 0 ? -1.0f : 1.0f, x0 = dx + sg * 2.8f, x1 = dx + sg * 7.9f;
+            visual({std::min(x0, x1), kCurbTop, z - kStall * 0.5f}, {std::max(x0, x1), kCurbTop + 0.012f, z + kStall * 0.5f}, lot, MAT_ASPHALT);
+            if (rng.chance(0.7f))
+                buildCarAcross({dx + sg * 5.3f, kCurbTop + 0.012f, z}, sg > 0.0f, hexColor(kCarPalette[size_t(rng.irange(0, 7))]), rng.irange(0, 2));
+        }
+    }
+
+    // ---- Signs: speed limit 30 both sides, the stop and ONE WAY (N 5th runs south) at
+    // Lakeland, DO NOT ENTER at Spanish Town Rd (#4, #7, #12, Spanish Town Rd #18). ----
+    for (const glm::vec3& p : {glm::vec3(eastStrip, 0, -70.0f), glm::vec3(westStrip, 0, -196.0f)})
+        buildSign({p.x, kCurbTop + 2.0f, p.z}, {0, 0, -1}, 0.6f, 0.75f, {"SPEED", "LIMIT", "30"}, hexColor(0xF4F4F0), hexColor(0x111111));
+    buildSign({eastStrip, kCurbTop + 1.4f, -70.0f}, {0, 0, -1}, 0.5f, 0.3f, {"PERMIT ONLY"}, hexColor(0xB3202A), hexColor(0xF4F4F0));
+    buildCornerSign({eastStrip, kCurbTop, -114.4f}, {1, 0, 0}, "", "", true, {0, 0, 1});
+    {
+        const glm::vec3 base(westStrip, kCurbTop, -7.6f), n(0, 0, 1);
+        solid(base + glm::vec3(-0.03f, 0, -0.03f), base + glm::vec3(0.03f, 2.3f, 0.03f), hexColor(0x8A8D90), MAT_METAL, COL_SOLID | COL_NO_CAMERA);
+        const glm::vec3 c = base + glm::vec3(0, 2.0f, 0.05f);
+        mesh_.cylinder(frameAlong(c - n * 0.01f, c + n * 0.01f, nullptr), 0.38f, 0.38f, 0.02f, hexColor(0xC0161C), MAT_FLAT, 16);
+        visual(c + glm::vec3(-0.27f, -0.06f, 0.012f), c + glm::vec3(0.27f, 0.06f, 0.02f), hexColor(0xF5F5F5), MAT_UNLIT);
+    }
+    (void)s;
+}
+
+// ============================================================================
 // Parks and parking lots
 // ============================================================================
 void World::buildOsmAreas(Rng& rng) {
@@ -644,11 +1028,17 @@ void World::buildOsmStreetDressing(Rng& rng) {
             if (strip < 1.0f) continue;
             if (!pos && std::strcmp(s.name, "North 7th Street") == 0) continue;   // poles on 7th's west strip
             const float across = pos ? s.c + s.half + strip * 0.55f : s.c - s.half - strip * 0.55f;
+            const bool fifth = std::strcmp(s.name, "North 5th Street") == 0;
             for (float t = s.a0 + rng.range(6.0f, 16.0f); t < s.a1 - 6.0f; t += rng.range(16.0f, 30.0f)) {
                 glm::vec3 p = at(across, t);
                 if (inHandBlock(p.x, p.z) || nearCrossing(s, t, 6.0f) || !rng.chance(0.55f)) continue;
                 if (!clearOfBuildings(p.x, p.z, 3.0f)) continue;
-                if (rng.chance(0.8f)) buildLiveOak(p, rng.range(0.65f, 0.9f), rng);
+                // N 5th north of Spanish Town Rd has poles and lamps instead (buildFifthStreet): same draws, no tree.
+                if (fifth && t < 0.0f) discardBuild([&] {
+                    if (rng.chance(0.8f)) buildLiveOak(p, rng.range(0.65f, 0.9f), rng);
+                    else buildCrapeMyrtle(p, rng);
+                });
+                else if (rng.chance(0.8f)) buildLiveOak(p, rng.range(0.65f, 0.9f), rng);
                 else buildCrapeMyrtle(p, rng);
             }
         }
@@ -659,6 +1049,10 @@ void World::buildOsmStreetDressing(Rng& rng) {
                 glm::vec3 p(across, 0.0f, t);
                 if (inHandBlock(p.x, p.z) || nearCrossing(s, t, 4.0f) || !rng.chance(0.4f)) continue;
                 if (std::strcmp(s.name, "North 7th Street") == 0 && t > 174.0f && t < 197.0f) continue;   // lot entrance
+                if (std::strcmp(s.name, "North 5th Street") == 0 && t < 0.0f) {   // head-in stalls there (buildFifthStreet)
+                    discardBuild([&] { buildCar(p, rng.chance(0.5f), hexColor(kCarPalette[size_t(rng.irange(0, 7))]), rng.irange(0, 2)); });
+                    continue;
+                }
                 buildCar(p, rng.chance(0.5f), hexColor(kCarPalette[size_t(rng.irange(0, 7))]), rng.irange(0, 2));
             }
         }
@@ -681,14 +1075,18 @@ void World::buildOsmStreetDressing(Rng& rng) {
 // ============================================================================
 void World::buildBoundaries() {
     // Invisible walls. South: North St's far sidewalk. East: N 9th's far sidewalk, north
-    // to the lake. West: N 5th's far sidewalk as far north as Spanish Town Rd; from there
-    // the Capitol's garden and grounds are open west to N 3rd St. North: beyond the
+    // to the lake. West: N 5th's far sidewalk as far north as the Capitol Park Museum's
+    // lawn; from there Spanish Town Rd, its south side and the Capitol grounds are open
+    // west to N 3rd St. North: beyond the
     // south shore of Capitol Lake (the water itself stops the cat; see capitol.cpp).
     // FUTURE(MAP): downtown south of the Capitol, and the lake's north shore.
     const OsmStreet* fifth = findStreet("North 5th Street");
     const OsmStreet* str = findStreet("Spanish Town Road");
     const float west = (fifth ? farEdge(*fifth, false) : kOsmX0) - 0.3f;
-    const float strNorth = (str ? farEdge(*str, false) : -6.5f) - 0.3f;
+    (void)str;
+    // West of N 5th the play area reaches across Spanish Town Rd to the museum lawn and the
+    // lot between N 3rd and N 4th (west_end.cpp).
+    const float strNorth = 52.0f;
     const float farWest = -612.0f, north = -472.0f;
     const float east = kNinthX + kRoadHalf + kWalkW + 0.3f + 0.2f;
     const float south = L + kNorthStHalf + kCrossStrip + kWalkW + 0.3f;

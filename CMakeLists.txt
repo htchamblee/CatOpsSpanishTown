@@ -69,6 +69,7 @@ add_executable(catops
     src/mesh.cpp
     src/text.cpp
     src/world.cpp
+    src/west_end.cpp
     src/player.cpp
     src/cat_model.cpp
     src/inventory.cpp
