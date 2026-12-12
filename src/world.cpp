@@ -341,6 +341,7 @@ void World::build() {
     buildInterstate(rng);
     addDogs(rng);
     buildNeighborhood();   // the rest of Spanish Town (own random stream)
+    buildWalkLanes();
     buildBoundaries();
     buildCapitolGrounds();
     finalizeScene();

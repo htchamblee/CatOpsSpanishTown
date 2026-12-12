@@ -311,6 +311,15 @@ void World::buildGround() {
     blockGround(kI110East, 260.0f, kOsmZ0, kOsmZ1, walkOnly, none, none, none);
 }
 
+// Sidewalk centrelines for the pedestrians: one per side of every street that has a walk.
+void World::buildWalkLanes() {
+    walkLanes_.clear();
+    for (const OsmStreet& s : kOsmStreets) {
+        if (s.walk0 > 0.0f) walkLanes_.push_back({s.vertical, s.c - s.half - s.strip0 - s.walk0 * 0.5f, s.a0, s.a1, s.name});
+        if (s.walk1 > 0.0f) walkLanes_.push_back({s.vertical, s.c + s.half + s.strip1 + s.walk1 * 0.5f, s.a0, s.a1, s.name});
+    }
+}
+
 // ============================================================================
 // Buildings
 // ============================================================================

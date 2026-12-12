@@ -163,6 +163,8 @@ struct OsmBuilding {
     const char* label;        // street number and/or name
 };
 struct OsmRect { float x0, z0, x1, z1; };
+// A sidewalk's centreline (pedestrians walk these; see people.cpp).
+struct WalkLane { bool vertical; float c, a0, a1; const char* street; };
 // Street View details for an OSM footprint (N 7th St so far; see neighborhood.cpp).
 // Custom: the footprint is modelled by hand elsewhere (N 5th's Capitol View, the parking deck...).
 enum class OsmStyle { Shotgun, Camelback, Bungalow, TwoStory, Apartment, Cottage, Civic, Pavilion, Custom };
@@ -207,6 +209,8 @@ public:
     // Every street-lamp head (point lights at night; the renderer picks the nearest few).
     const std::vector<glm::vec3>& lamps() const { return lamps_; }
     const std::vector<Vertex>& glassVerts() const { return glass_.verts; }
+    // Sidewalk centrelines of every street that has a sidewalk (people walk these).
+    const std::vector<WalkLane>& walkLanes() const { return walkLanes_; }
     std::vector<Door>& doors() { return doors_; }
     glm::vec3 spawnPoint() const { return spawn_; }
     float spawnYaw() const { return spawnYaw_; }
@@ -325,6 +329,7 @@ private:
     void buildCivicBlock(const OsmBuilding& b, Rng& rng, const OsmOverride* ov = nullptr);
     void buildPavilion(const OsmBuilding& b);
     void buildFrontExtras(const Lot& lot, const HouseInfo& info, const HouseSpec& h, uint32_t extras, Rng& rng);
+    void buildWalkLanes();
     void buildPoleLine(float x, const std::vector<float>& zs, const std::vector<float>& lampZs = {}, bool eastWest = false);
     void buildCobraHead(const glm::vec3& poleBase);   // street light on a pole, arm toward +x
     void buildLampPost(const glm::vec3& base);        // ornamental park lamp post
@@ -412,6 +417,7 @@ private:
     mutable uint32_t stamp_ = 0;
     std::vector<Box> boxes_;
     std::vector<glm::vec3> lamps_;
+    std::vector<WalkLane> walkLanes_;
     std::vector<Dog> dogs_;  // NPC dogs
     std::vector<Zone> zones_;
     std::vector<Door> doors_;

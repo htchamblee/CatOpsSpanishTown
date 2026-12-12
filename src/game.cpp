@@ -5,6 +5,7 @@
 #include <GLFW/glfw3.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
@@ -75,6 +76,7 @@ int Game::run(const Options& opt) {
     if (opt.startTime >= 0.0f) dayTime_ = std::fmod(opt.startTime, 1.0f);
     npc_.loadDogs(world_.dogs());
     cats_.spawn(world_);
+    people_.init(world_);
     effects_.setMaxParticles(opt_.maxParticles);
     renderer_.init(window_, opt.validation);
     renderer_.uploadScene(world_.scene());
@@ -90,7 +92,7 @@ int Game::run(const Options& opt) {
     camera_.yaw = spawnYaw + PI;
     if (opt.startOnBike && bikeUnlocked_) toggleBike();
     say("N 8th Street, Spanish Town. Mom's out there somewhere. Stay feral.");
-    std::printf("[npc] dogs: %zu  cats: %zu\n", npc_.count(), cats_.count());
+    std::printf("[npc] dogs: %zu  cats: %zu  sidewalk nodes: %zu\n", npc_.count(), cats_.count(), people_.nodeCount());
 
     double last = glfwGetTime(), fpsTimer = 0.0;
     long frames = 0, fpsFrames = 0;
@@ -249,6 +251,28 @@ void Game::update(float dt, bool first) {
     npc_.reactToCat(player_.pos, glm::length(player_.vel), player_.noise);
     cats_.update(dt, player_.pos, player_.vis.value, player_.noise, glm::length(glm::vec2(player_.vel.x, player_.vel.z)),
                  npc_.dogs(), world_);
+    {   // people are out while the sun is well up
+        const float elev = -std::cos(dayTime_ * 2.0f * PI);
+        const float daylight = std::clamp((elev - 0.1f) / 0.3f, 0.0f, 1.0f);
+        people_.update(dt, daylight, player_.pos, player_.vis.value, glm::length(glm::vec2(player_.vel.x, player_.vel.z)),
+                       camera_.position(), camera_.forward(), world_);
+    }
+    for (const PersonEvent& e : people_.takeEvents()) {
+        std::string who = e.desc;
+        if (!who.empty()) who[0] = char(std::toupper(static_cast<unsigned char>(who[0])));
+        switch (e.kind) {
+        case PersonEvent::Coaxing: say(who + " crouches down: \"Pspsps! C'mere, kitty!\""); break;
+        case PersonEvent::Startled: say(who + " jumps out of your way. \"Whoa!\""); break;
+        case PersonEvent::Swatted: say("\"Ow! Bad kitty!\" " + who + " hurries off."); break;
+        case PersonEvent::Scooped:
+            say(who + " scoops you up! You twist free and drop to the sidewalk.");
+            player_.vel.x += e.push.x;
+            player_.vel.z += e.push.y;
+            player_.addAdrenaline(10.0f);
+            effects_.dustBurst(player_.pos + glm::vec3(0, 0.2f, 0), glm::vec3(0.75f, 0.7f, 0.62f));
+            break;
+        }
+    }
     for (const CatEvent& e : cats_.takeEvents()) {
         switch (e.kind) {
         case CatEvent::Greeted: say(e.name + " trills and bumps heads with you."); break;
@@ -276,6 +300,7 @@ void Game::update(float dt, bool first) {
             if (h.routed) say("The dog yelps and bolts. Nobody messes with the feral of 8th Street.");
         }
         cats_.swattedBy(player_.pos, player_.yaw);
+        people_.swattedBy(player_.pos, player_.yaw);
     }
 
     pendingLight_ |= player_.evLightUp;
@@ -315,6 +340,7 @@ void Game::render(float frameDt) {
     dynOpaque_.clear();
     npc_.buildOpaque(dynOpaque_, time_);
     cats_.buildOpaque(dynOpaque_, time_, camera_.position());
+    people_.buildOpaque(dynOpaque_, camera_.position());
     dynTransparent_.clear();
     ui_.clear();
 
@@ -370,6 +396,7 @@ void Game::render(float frameDt) {
                                           0.15f, {0, 0, 0, 0.4f}, MAT_SHADOW);
         }
         cats_.buildShadows(dynTransparent_, camera_.position());
+        people_.buildShadows(dynTransparent_, camera_.position());
         for (const ToyMouse& m : effects_.mice()) {
             float g = world_.supportHeight({m.pos.x, m.pos.z}, 0.03f, m.pos.y + 0.01f);
             dynTransparent_.billboard({m.pos.x, g + 0.012f, m.pos.z}, {1, 0, 0}, {0, 0, 1}, 0.06f, {0, 0, 0, 0.4f}, MAT_SHADOW);
@@ -430,6 +457,8 @@ void Game::buildOverlay(MeshBuilder& ui) {
     lines.push_back({buf, white});
     std::snprintf(buf, sizeof buf, "SCENE CHUNKS %d/%d  DRAWS %d  INSTANCES %d  TRIS %.0fK", cullStats_.chunksVisible,
                   cullStats_.chunksTotal, cullStats_.draws, int(cullStats_.instances), double(cullStats_.triangles) / 1000.0);
+    lines.push_back({buf, dim});
+    std::snprintf(buf, sizeof buf, "PEOPLE OUT %zu  CATS %zu  DOGS %zu", people_.count(), cats_.count(), npc_.count());
     lines.push_back({buf, dim});
 
     std::string st;

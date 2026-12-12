@@ -17,6 +17,7 @@
 #include "bike.h"
 #include "cats.h"
 #include "npc.h"
+#include "people.h"
 #include "input.h"
 #include "inventory.h"
 #include "mesh.h"
@@ -74,6 +75,7 @@ private:
     Effects effects_;
     NpcSystem npc_;
     CatSystem cats_;
+    PeopleSystem people_;
     DirtBike bike_;
     bool bikeUnlocked_ = true;     // FUTURE(SECRET): false until the player finds the bike
     float exhaustAccum_ = 0.0f;
