@@ -24,13 +24,14 @@ void DirtBike::place(const glm::vec3& p, float y, const World& world) {
     pos = {q.x, world.supportHeight(q, 0.2f, p.y + kStepUp), q.y};
     visY = pos.y;
     yaw = y;
-    speed = vy = lean = pitch = 0.0f;
+    speed = vy = lean = pitch = wheelie = wheelieVel = 0.0f;
     grounded = true;
     placed = true;
 }
 
 void DirtBike::update(float dt, const BikeInput& in, const World& world) {
     landSpeed = 0.0f;
+    frontSlam = 0.0f;
     const float throttle = ridden ? std::clamp(in.throttle, -1.0f, 1.0f) : 0.0f;
     const float steer = ridden ? std::clamp(in.steer, -1.0f, 1.0f) : 0.0f;
     throttleNow = expApproach(throttleNow, std::fabs(throttle), 6.0f, dt);
@@ -52,7 +53,8 @@ void DirtBike::update(float dt, const BikeInput& in, const World& world) {
 
     // ---- Steering: tighter at low speed, lazier when flat out ----
     const float steerRate = 2.6f * std::clamp(std::fabs(speed) / 2.0f, 0.0f, 1.0f) / (1.0f + std::fabs(speed) * 0.05f);
-    const float yawRate = -steer * steerRate * (speed < 0.0f ? -1.0f : 1.0f) * (grounded ? 1.0f : 0.3f);
+    const float frontGrip = 1.0f - 0.55f * std::clamp(wheelie / 0.4f, 0.0f, 1.0f);   // front wheel up: steer by leaning
+    const float yawRate = -steer * steerRate * (speed < 0.0f ? -1.0f : 1.0f) * (grounded ? frontGrip : 0.3f);
     yaw += yawRate * dt;
     const float parkedLean = (!ridden && std::fabs(speed) < 0.3f) ? 0.2f : 0.0f;   // resting on the side stand
     lean = expApproach(lean, std::clamp(-yawRate * std::fabs(speed) * 0.07f, -0.55f, 0.55f) + parkedLean, 8.0f, dt);
@@ -93,6 +95,24 @@ void DirtBike::update(float dt, const BikeInput& in, const World& world) {
         }
     }
     pitch = grounded ? expApproach(pitch, 0.0f, 10.0f, dt) : std::clamp(vy * 0.06f, -0.4f, 0.4f);
+
+    // ---- Wheelie: pop the front and balance on the back wheel; let go and it drops ----
+    // Needs a bit of forward speed to lift; the balance point wanders so it looks ridden, not locked.
+    wheelieClock += dt;
+    const float lift = std::clamp((speed - 0.8f) / 2.5f, 0.0f, 1.0f);
+    if (ridden && in.wheelie && grounded && lift > 0.0f) {
+        const float target = lift * (0.62f + 0.06f * std::sin(wheelieClock * 2.3f) + 0.03f * std::sin(wheelieClock * 5.7f));
+        wheelieVel += (55.0f * (target - wheelie) - 9.0f * wheelieVel) * dt;
+    } else {
+        wheelieVel += (-16.0f * std::cos(wheelie) - 2.0f * wheelieVel) * dt;   // gravity brings the nose down
+    }
+    wheelie += wheelieVel * dt;
+    if (wheelie <= 0.0f) {
+        if (wheelieVel < -2.5f && grounded) frontSlam = -wheelieVel;
+        wheelie = 0.0f;
+        wheelieVel = 0.0f;
+    }
+    wheelie = std::min(wheelie, 0.85f);
     visY = grounded ? expApproach(visY, pos.y, 18.0f, dt) : pos.y;
     if (std::fabs(visY - pos.y) > 0.5f) visY = pos.y;
     wheelSpin = std::fmod(wheelSpin + speed * dt / kWheelR, 2.0f * PI);
@@ -103,11 +123,16 @@ glm::mat4 bikeFrame(const DirtBike& b) {
     glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3(b.pos.x, b.visY, b.pos.z));
     m = glm::rotate(m, b.yaw, AY);
     m = glm::rotate(m, b.lean, AZ);           // + lean rolls the top to the bike's right (-x local)
+    if (b.wheelie > 0.0f) {                   // pivot on the rear axle so the back tyre stays on the ground
+        const glm::vec3 axle(0.0f, DirtBike::kWheelR, -DirtBike::kWheelBase * 0.5f);
+        m = glm::translate(glm::rotate(glm::translate(m, axle), -b.wheelie, AX), -axle);
+    }
     m = glm::rotate(m, -b.pitch, AX);
     return m;
 }
 }
 
+glm::vec3 DirtBike::frontWheelBottom() const { return xfp(bikeFrame(*this), {0.0f, 0.0f, kWheelBase * 0.5f}); }
 glm::vec3 DirtBike::riderRoot() const { return xfp(bikeFrame(*this), {0.0f, 0.19f, -0.05f}); }
 glm::vec3 DirtBike::exhaustTip() const { return xfp(bikeFrame(*this), {-0.065f, 0.25f, -0.3f}); }
 

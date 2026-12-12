@@ -208,16 +208,33 @@ void World::buildGround() {
         for (int i = 0; i < nx; ++i) {
             float cx = (xs[size_t(i)] + xs[size_t(i + 1)]) * 0.5f, cz = (zs[size_t(j)] + zs[size_t(j + 1)]) * 0.5f;
             if (streetAt(cx, cz)) continue;
-            // East of N 9th the hand-tuned strip keeps no sidewalk on the cross streets.
-            auto side = [&](float px, float pz, bool vert, bool positive) {
+            // The street treatment for one side of the cell: 'bnd' is that edge, 'out' -1 or +1 toward
+            // the street, 'along' the cell centre along the edge.
+            auto side = [&](float bnd, float along, bool vert, float out) -> Edge {
+                const float px = vert ? bnd + out * 0.1f : along, pz = vert ? along : bnd + out * 0.1f;
                 if (px < x0 || px > x1 || pz < z0 || pz > z1) return none;
-                const OsmStreet* s = streetAt(px, pz);
-                if (!s || s->vertical != vert) return none;   // a street ending here: no sidewalk round its end
-                return positive ? Edge{s->strip1, s->walk1} : Edge{s->strip0, s->walk0};
+                const bool positive = out < 0.0f;   // the cell is on the street's +x / +z side
+                if (const OsmStreet* s = streetAt(px, pz)) {
+                    if (s->vertical != vert) return none;   // a street ending here: no sidewalk round its end
+                    return positive ? Edge{s->strip1, s->walk1} : Edge{s->strip0, s->walk0};
+                }
+                // No road right here, but another street's end can split the map inside a street's
+                // curb / grass / sidewalk band (N 9th's end runs through Lakeland's north sidewalk):
+                // this cell gets the rest of that band.
+                for (const OsmStreet& s : kOsmStreets) {
+                    if (s.vertical != vert || along <= s.a0 || along >= s.a1) continue;
+                    const float curbLine = positive ? s.c + s.half : s.c - s.half;
+                    const float t = positive ? bnd - curbLine : curbLine - bnd;
+                    const float band = positive ? s.strip1 + s.walk1 : s.strip0 + s.walk0;
+                    if (t > 0.01f && t < band - 0.01f)
+                        return positive ? Edge{s.strip1, s.walk1, t} : Edge{s.strip0, s.walk0, t};
+                }
+                return none;
             };
             float ax = xs[size_t(i)], bx = xs[size_t(i + 1)], az = zs[size_t(j)], bz = zs[size_t(j + 1)];
-            Edge w = side(ax - 0.1f, cz, true, true), e = side(bx + 0.1f, cz, true, false);
-            Edge n = side(cx, az - 0.1f, false, true), s = side(cx, bz + 0.1f, false, false);
+            Edge w = side(ax, cz, true, -1.0f), e = side(bx, cz, true, 1.0f);
+            Edge n = side(az, cx, false, -1.0f), s = side(bz, cx, false, 1.0f);
+            // East of N 9th the hand-tuned strip keeps no sidewalk on the cross streets.
             if (cx > kNinthX && cx < kI110West && cz > 0.0f && cz < L) n = s = none;
             blockGround(ax, bx, az, bz, w, e, n, s);
         }

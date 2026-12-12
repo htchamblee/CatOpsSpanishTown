@@ -261,7 +261,9 @@ private:
         float walkB = 6.0f;    // 'b' of the front walk / gate
     };
     enum FenceStyle { FENCE_PICKET = 0, FENCE_IRON = 1, FENCE_PRIVACY = 2, FENCE_CHAIN = 3 };
-    struct Edge { float strip, walk; };
+    // A cell edge's street treatment: grass strip and sidewalk widths. 'skip' > 0 when the street's
+    // curb lies that far outside the cell, so only the rest of its band falls inside.
+    struct Edge { float strip, walk, skip = 0.0f; };
 
     // Geometry + collider helpers
     void solid(const glm::vec3& mn, const glm::vec3& mx, const glm::vec4& color, int mat, uint32_t flags = COL_SOLID);

@@ -243,25 +243,33 @@ void World::collidersOnly(const std::function<void()>& build) {
 // A raised city block between curb lines x0..x1 / z0..z1. Each edge gets an
 // optional grass strip (with a concrete curb) and sidewalk; corners are paved.
 void World::blockGround(float x0, float x1, float z0, float z1, Edge w, Edge e, Edge n, Edge s) {
-    const float W = w.strip + w.walk, E = e.strip + e.walk, N = n.strip + n.walk, S = s.strip + s.walk;
+    // Each edge's band (curb, grass strip, sidewalk) measured inward from the street's curb line,
+    // clipped to this cell: neighbouring cells never overlap (coplanar slabs would z-fight).
+    auto inside = [](const Edge& ed, float cell) { return std::clamp(ed.strip + ed.walk - ed.skip, 0.0f, cell); };
+    const float W = inside(w, x1 - x0), E = inside(e, x1 - x0), N = inside(n, z1 - z0), S = inside(s, z1 - z0);
     const float curb = 0.15f;
     slab(x0, x0 + W, z0, z0 + N, kConcrete, MAT_CONCRETE);
     slab(x1 - E, x1, z0, z0 + N, kConcrete, MAT_CONCRETE);
     slab(x0, x0 + W, z1 - S, z1, kConcrete, MAT_CONCRETE);
     slab(x1 - E, x1, z1 - S, z1, kConcrete, MAT_CONCRETE);
-    auto edgeX = [&](float outer, float dir, const Edge& ed, float za, float zb) {   // west / east edges
+    // Layers of one band from the curb line ('outer' moved out by skip), 'dir' pointing into the cell.
+    auto layers = [&](float outer, float dir, const Edge& ed, float lo, float hi, auto&& emit) {
+        const float line = outer - dir * ed.skip;
+        auto put = [&](float a, float b, const glm::vec4& c, int mat) {
+            float p = std::clamp(line + dir * a, lo, hi), q = std::clamp(line + dir * b, lo, hi);
+            emit(p, q, c, mat);
+        };
         if (ed.strip > 0.0f) {
-            slab(outer, outer + dir * curb, za, zb, kConcrete, MAT_CONCRETE);
-            slab(outer + dir * curb, outer + dir * ed.strip, za, zb, kGrass, MAT_GRASS);
+            put(0.0f, curb, kConcrete, MAT_CONCRETE);
+            put(curb, ed.strip, kGrass, MAT_GRASS);
         }
-        slab(outer + dir * ed.strip, outer + dir * (ed.strip + ed.walk), za, zb, kConcrete, MAT_CONCRETE);
+        put(ed.strip, ed.strip + ed.walk, kConcrete, MAT_CONCRETE);
+    };
+    auto edgeX = [&](float outer, float dir, const Edge& ed, float za, float zb) {   // west / east edges
+        layers(outer, dir, ed, x0, x1, [&](float p, float q, const glm::vec4& c, int mat) { slab(p, q, za, zb, c, mat); });
     };
     auto edgeZ = [&](float outer, float dir, const Edge& ed, float xa, float xb) {   // north / south edges
-        if (ed.strip > 0.0f) {
-            slab(xa, xb, outer, outer + dir * curb, kConcrete, MAT_CONCRETE);
-            slab(xa, xb, outer + dir * curb, outer + dir * ed.strip, kGrass, MAT_GRASS);
-        }
-        slab(xa, xb, outer + dir * ed.strip, outer + dir * (ed.strip + ed.walk), kConcrete, MAT_CONCRETE);
+        layers(outer, dir, ed, z0, z1, [&](float p, float q, const glm::vec4& c, int mat) { slab(xa, xb, p, q, c, mat); });
     };
     edgeX(x0, 1.0f, w, z0 + N, z1 - S);
     edgeX(x1, -1.0f, e, z0 + N, z1 - S);

@@ -84,7 +84,7 @@ Ubuntu/Debian equivalent, for reference: `sudo apt install build-essential cmake
 
 While climbing, **W/S** moves up and down the trunk, **A/D** circles it, and **Space** kicks off. Climbing to the top puts you in the fork of the live oak, which is hidden inside the canopy.
 
-**Dirt bike:** a cat-sized pit bike for getting around the map quickly, mostly for testing and inspecting the map. **W** is throttle, **S** brakes (and reverses once stopped), **A/D** steer, **Shift** boosts from 15 to 30 m/s, and **Space** hops. It rolls up curbs and single steps (even the Capitol's 48), and walls and the lake stop it. It is loud: dogs and skittish cats hear it coming. `Game::bikeUnlocked_` gates it, ready to become a secret unlock later.
+**Dirt bike:** a cat-sized pit bike for getting around the map quickly, mostly for testing and inspecting the map. **W** is throttle, **S** brakes (and reverses once stopped), **A/D** steer, **Shift** boosts from 15 to 30 m/s, **Space** hops, and holding the **left mouse button** pulls a wheelie: the front wheel comes up once it is rolling, and the bike balances on the back tyre (steering goes light) until you let go and the front drops. It rolls up curbs and single steps (even the Capitol's 48), and walls and the lake stop it. It is loud: dogs and skittish cats hear it coming. `Game::bikeUnlocked_` gates it, ready to become a secret unlock later.
 
 **Wall press:** walk or sneak into a tall wall, fence or car for a moment and the cat flattens against it. Movement then slides along the surface. Pull away to let go.
 

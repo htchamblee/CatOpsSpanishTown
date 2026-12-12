@@ -112,7 +112,9 @@ int Game::run(const Options& opt) {
         if (!input_.captured() && input_.mousePressed(GLFW_MOUSE_BUTTON_LEFT)) {
             input_.setCaptured(true);
             clickConsumed_ = true;   // this click only grabs the mouse
+            grabHeld_ = true;        // ...and holding it on afterwards is not a wheelie
         }
+        if (!input_.mouseDown(GLFW_MOUSE_BUTTON_LEFT)) grabHeld_ = false;
         if (input_.pressed(GLFW_KEY_F1)) showOverlay_ = !showOverlay_;
         if (input_.pressed(GLFW_KEY_F2)) camera_.overview = (camera_.overview + 1) % 3;   // map views of the block
 
@@ -233,9 +235,11 @@ void Game::update(float dt, bool first) {
         bi.steer = in.move.x;
         bi.boost = in.sprint;
         bi.jump = in.jump;
+        bi.wheelie = input_.captured() && !grabHeld_ && input_.mouseDown(GLFW_MOUSE_BUTTON_LEFT);
         bike_.update(dt, bi, world_);
-        player_.ride(dt, time_, bike_.riderRoot(), bike_.yaw, bike_.lean, bike_.pitch, bike_.velocity(), bike_.pos.y, world_);
+        player_.ride(dt, time_, bike_.riderRoot(), bike_.yaw, bike_.lean, bike_.totalPitch(), bike_.velocity(), bike_.pos.y, world_);
         if (bike_.landSpeed > 4.0f) effects_.dustBurst(bike_.pos, glm::vec3(0.6f, 0.56f, 0.48f));
+        if (bike_.frontSlam > 0.0f && std::fabs(bike_.speed) > 4.0f) effects_.dustBurst(bike_.frontWheelBottom(), glm::vec3(0.6f, 0.56f, 0.48f));
     } else {
         if (bike_.placed) bike_.update(dt, BikeInput{}, world_);   // parked (or coasting to a stop)
         player_.update(dt, time_, in, world_);
