@@ -174,6 +174,9 @@ enum OsmExtras : uint32_t {
     OX_YARD_TREE = 16u,    // big tree in the front yard
     OX_BRICK_IRON = 32u,   // brick knee wall topped with an iron fence
     OX_BANANA = 64u,       // a clump of banana plants in the front corner of the yard
+    OX_BEAD_FENCE = 128u,  // black picket fence hung with Mardi Gras beads
+    OX_ARBOR = 256u,       // porch front overgrown with a vine arbour
+    OX_SAGO = 512u,        // a sago palm beside the front walk
 };
 struct OsmOverride {
     float x, z;            // a point inside the OSM footprint it applies to
@@ -333,6 +336,12 @@ private:
     void buildMansardApts(const OsmBuilding& b);
     void buildCarportOffice(const OsmBuilding& b);
     void buildShutterApts(const OsmBuilding& b);
+    void buildSpanishTownRdEast();                    // Spanish Town Rd, N 7th to N 9th (west_end.cpp)
+    void buildScreenPorchHouse(const OsmBuilding& b); // 740 and its screened porch
+    void buildLoggiaHouse(const OsmBuilding& b);      // 749
+    void buildGarageHouse(const OsmBuilding& b);      // 825
+    void buildPalm(const glm::vec3& base, float trunkH, float frondLen, int fronds, float width);
+    void buildTrafficSignal(const glm::vec3& base, float armLen);
     void buildBanana(const glm::vec3& base, float scale);   // banana plant (no collider; the cat hides in it)
     void buildMagnolia(const glm::vec3& base, float scale);  // southern magnolia: dense, dark, glossy
     void buildConifer(const glm::vec3& base, float h);       // little juniper / Christmas-tree shape

@@ -101,6 +101,28 @@ const OsmOverride kWalkOverrides[] = {
     {-217.0f, 25.0f, OsmStyle::Bungalow, 0xC4A27A, 0x5A4A42, PF_HIP | PF_PIERS, -1, 0, "618", 0},                        // tan Craftsman, deep porch (#7)
     {-192.0f, 25.0f, OsmStyle::Cottage, 0xF0EEE6, 0x55595F, PF_HIP, -1, 0, "640", 0},                                    // white, twin doors, brick walk (#8, #9)
     {-178.0f, 25.0f, OsmStyle::Bungalow, 0x8A6A4A, 0x4A4B50, PF_FRONTGABLE, -1, 0, "650", OX_BANANA},                   // brown, screened porch, flag (#8, #9)
+    // ---- Spanish Town Rd, N 7th to N 9th (29-frame walk, November 2025) ----
+    // North side, west to east (the corner bar is in kStreetView).
+    {-118.0f, -20.0f, OsmStyle::TwoStory, 0xF2F2EE, 0x4A4B50, PF_IRON, -1, 0, "715", 0},                                // white, two galleries, a flamingo (#2)
+    {-104.0f, -20.0f, OsmStyle::Bungalow, 0xA9ADB0, 0x4A4B50, PF_FRONTGABLE | PF_IRON, -1, 0, "725", OX_ARBOR},          // grey, vine arbour over the porch (#3)
+    {-88.0f, -17.0f, OsmStyle::TwoStory, 0x9EA3A8, 0x4A4B50, PF_FRONTGABLE, 2, 0, "731", OX_SAGO},                       // grey, sago palm, past Costello Ln (#4)
+    {-81.0f, -19.0f, OsmStyle::Cottage, 0xB7A6CF, 0x4A4B50, PF_HIP | PF_WOODFENCE, -1, 0, "737", 0},                     // lavender cottage (#4)
+    {-67.0f, -19.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},                                                        // 749, salmon loggias (#5)
+    {-52.0f, -30.0f, OsmStyle::Apartment, 0xD8C49A, 0, 0, -1, 0, "759", 0},                                              // tan apartments, parking in front (#6)
+    {-41.5f, -22.0f, OsmStyle::Cottage, 0xF2F0E8, 0x55595F, PF_FRONTGABLE, -1, 0, "763", 0},                             // white cottage (#6, #7)
+    {-31.0f, -18.0f, OsmStyle::Bungalow, 0x9A9466, 0x5A4A42, PF_FRONTGABLE, -1, 0, "769", 0},                            // olive Craftsman (#7)
+    {-13.0f, -17.0f, OsmStyle::TwoStory, 0x6B5642, 0x2F3E57, 0, 2, 0, "779", 0},                                         // brown shingle, blue trim, NW corner of N 8th (#8, #9)
+    {13.0f, -19.0f, OsmStyle::Apartment, 0xE6CF86, 0, 0, -1, 0, "805", 0},                                                   // yellow stucco, NE corner of N 8th (#9, #10)
+    {26.0f, -20.0f, OsmStyle::Bungalow, 0x8E959A, 0x4A4B50, PF_FRONTGABLE, -1, 0, "817", OX_BEAD_FENCE},                 // grey Craftsman, beads on the fence (#11)
+    {38.0f, -20.0f, OsmStyle::Bungalow, 0x9AA593, 0x4A4B50, PF_AWNINGS, -1, 0, "821", 0},                                // green-grey, metal awnings (#12)
+    {49.0f, -13.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},                                                         // 825, pink stucco over a double garage (#12, #13)
+    {62.0f, -15.0f, OsmStyle::Bungalow, 0x8E9A8A, 0x4A4B50, PF_HIP, -1, 0, "801", OX_BANANA},                             // N 9th corner: pergola, bananas, palm (#13, #14)
+    // South side, west to east (the royal-blue corner cottage is in kStreetView).
+    {-119.0f, 20.0f, OsmStyle::Cottage, 0xE3A6A8, 0x9AA0A4, PF_HIP | PF_IRON, -1, 0, "714", 0},                          // pink, metal roof (#27)
+    {-111.0f, 20.0f, OsmStyle::Cottage, 0xF2F0E8, 0x55595F, PF_FRONTGABLE | PF_IRON | PF_PIERS, -1, 0, "718", 0},        // white, lattice skirt, a flamingo (#26)
+    {-99.0f, 20.0f, OsmStyle::TwoStory, 0xEDE3C3, 0x6B6B66, 0, -1, 0, "730", 0},                                         // cream two-storey (#25, #26)
+    {-86.0f, 20.0f, OsmStyle::Custom, 0, 0, 0, -1, 0, "", 0},                                                         // 740 and its screened porch (#24, #25)
+    {-66.5f, 20.0f, OsmStyle::TwoStory, 0x9EA0A0, 0x4A4B50, PF_HIP, -1, 0, "746", 0},                                    // grey, upper balcony, flag (#23, #24)
 };
 
 const OsmOverride* findFifth(const OsmBuilding& b) {
@@ -313,6 +335,9 @@ void World::buildNeighborhood() {
             else if (std::strcmp(b.label, "555") == 0) buildMansardApts(b);
             else if (std::strcmp(b.label, "615") == 0) buildShutterApts(b);
             else if (cz > 0.0f && cx > -314.0f && cx < -304.0f) buildCarportOffice(b);
+            else if (std::strcmp(b.label, "740") == 0) buildScreenPorchHouse(b);
+            else if (std::strcmp(b.label, "749") == 0) buildLoggiaHouse(b);
+            else if (std::strcmp(b.label, "825") == 0) buildGarageHouse(b);
             continue;
         }
         build();
@@ -321,6 +346,7 @@ void World::buildNeighborhood() {
     buildSeventhStreet();
     buildFifthStreet();
     buildSpanishTownRdMid();
+    buildSpanishTownRdEast();
     buildOsmStreetDressing(rng);
 }
 
@@ -558,6 +584,45 @@ void World::buildFrontExtras(const Lot& lot, const HouseInfo& info, const HouseS
         buildBanana(lot.p(a, kCurbTop, 1.0f), 1.05f);
         buildBanana(lot.p(a + 0.4f, kCurbTop, 2.3f), 0.75f);
     }
+    if (extras & OX_BEAD_FENCE) {   // black pickets, hung with Mardi Gras beads (817)
+        const glm::vec4 black = hexColor(0x1E1F22);
+        const uint32_t beads[] = {0x7A2E9A, 0x2E8B3A, 0xE0B22A, 0xD0D4D8};
+        int k = 0;
+        alongFront(0.25f, [&](float a, float b0, float b1) {
+            buildFence(lot.p(a, kCurbTop, b0), lot.p(a, kCurbTop, b1), 1.0f, FENCE_PICKET, black);
+            for (float b = b0 + 0.15f; b + 0.5f < b1; b += 0.5f) {
+                const glm::vec4 c = hexColor(beads[size_t(k++ % 4)]);
+                const float y = kCurbTop + 0.85f - 0.06f * float(k % 3);
+                glm::vec3 prev = lot.p(a - 0.04f, y, b);
+                for (int i = 1; i <= 4; ++i) {
+                    const float t = float(i) / 4.0f;
+                    const glm::vec3 q = lot.p(a - 0.04f, y - 0.22f * 4.0f * t * (1.0f - t), b + 0.5f * t);
+                    beam(prev, q, 0.018f, c, MAT_PAINT);
+                    prev = q;
+                }
+            }
+        });
+    }
+    if (extras & OX_ARBOR) {   // a vine grown over the porch front, hanging off the eaves (725)
+        const glm::vec4 vine = hexColor(0x4E7A3A), dark = hexColor(0x3B5E2C);
+        const float a = std::max(0.6f, info.frontA + 0.2f);
+        for (float b = h.b0 + 0.4f; b < h.b1 - 0.3f; b += 0.7f) {
+            const glm::vec3 c = lot.p(a, kCurbTop + 2.7f + rng.range(-0.15f, 0.15f), b);
+            mesh_.ellipsoid(glm::translate(glm::mat4(1.0f), c), glm::vec3(rng.range(0.5f, 0.7f), rng.range(0.4f, 0.6f), rng.range(0.5f, 0.7f)),
+                            jitter(vine, rng, 0.08f), MAT_LEAVES, 7, 5);
+            if (rng.chance(0.5f))   // strands hanging down
+                visual(c - glm::vec3(0.12f, 1.4f, 0.12f), c + glm::vec3(0.12f, -0.2f, 0.12f), dark, MAT_LEAVES);
+        }
+        for (float b : {info.walkB - 1.1f, info.walkB + 1.1f}) {   // leafy pillars either side of the steps
+            glm::vec3 mn, mx;
+            lot.box(a - 0.3f, a + 0.3f, kCurbTop, kCurbTop + 2.6f, b - 0.3f, b + 0.3f, mn, mx);
+            solid(mn, mx, vine, MAT_LEAVES);
+        }
+        const glm::vec3 z0 = lot.p(0.0f, 0.0f, h.b0), z1 = lot.p(a + 0.5f, kCurbTop + 3.2f, h.b1);
+        zones_.push_back({glm::min(z0, z1), glm::max(z0, z1), ZoneType::Bush, glm::vec3(vine)});
+    }
+    if (extras & OX_SAGO)   // sago palm left of the front walk
+        buildPalm(lot.p(std::max(1.0f, info.frontA * 0.55f), kCurbTop, std::max(1.2f, info.walkB - 2.0f)), 0.35f, 1.3f, 16, 0.16f);
     if (extras & OX_PAD)   // concrete pad across the front yard (the cars park on it)
         lotVisual(lot, 0.0f, std::max(0.5f, info.frontA - 0.1f), kCurbTop, kCurbTop + 0.014f, h.b0, h.b1, kConcrete, MAT_CONCRETE);
     if ((extras & OX_YARD_TREE) && info.frontA > 3.0f)

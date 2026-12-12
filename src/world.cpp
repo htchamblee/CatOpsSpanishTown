@@ -70,7 +70,7 @@ const Parcel kParcels[] = {
     {Street::EighthWest, 146.0f, 152.6f, 8.0f, 12.8f, HouseKind::Bungalow, 0x3F5F8F, "621", 0},                        // deep-blue Craftsman, white trim
 
     // ---- Rear cottages facing Bungalow Ln ----
-    {Street::LaneEast, 7.6f, 16.0f, 3.6f, 7.0f, HouseKind::Cottage, 0xD9D2C4, "BL-1", 0},
+    {Street::LaneEast, 7.6f, 16.0f, 3.6f, 7.0f, HouseKind::Cottage, 0xE9D27A, "BL-1", 0},   // yellow, on the Bungalow Ln corner (#22)
     {Street::LaneEast, 18.8f, 27.4f, 3.6f, 5.6f, HouseKind::Cottage, 0xF2E3B3, "712A", 0},
     {Street::LaneEast, 64.6f, 74.6f, 4.4f, 10.0f, HouseKind::Cottage, 0xB7C9D6, "BL-3", 0},
     {Street::LaneEast, 88.4f, 97.6f, 4.6f, 7.2f, HouseKind::Cottage, 0xEED6A8, "664", 0},
@@ -105,9 +105,9 @@ const Parcel kParcels[] = {
     {Street::NinthWest, 141.6f, 147.6f, 13.0f, 6.0f, HouseKind::Cottage, 0xD9D2C4, "N9-11", 0},
 
     // ---- South side of Spanish Town Rd (faces north) ----
-    {Street::SpanishTownRdSouth, -37.0f, -30.0f, 7.0f, 9.0f, HouseKind::Cottage, 0xE9D7A6, "764", 0},
-    {Street::SpanishTownRdSouth, 23.4f, 31.4f, 7.0f, 11.0f, HouseKind::Bungalow, 0x7F95A8, "818", 0},
-    {Street::SpanishTownRdSouth, 39.4f, 55.0f, 7.0f, 10.0f, HouseKind::Bungalow, 0x6B7178, "STR-2", PF_HIP},
+    {Street::SpanishTownRdSouth, -37.0f, -30.0f, 7.0f, 9.0f, HouseKind::Cottage, 0xF2F0E8, "764", 0},   // white camelback (Spanish Town Rd walk #21)
+    {Street::SpanishTownRdSouth, 23.4f, 31.4f, 7.0f, 11.0f, HouseKind::Bungalow, 0xF0EEE8, "818", 0},   // white cottage behind its gate (#18)
+    {Street::SpanishTownRdSouth, 39.4f, 55.0f, 7.0f, 10.0f, HouseKind::Bungalow, 0xD8CDB8, "STR-2", PF_HIP},   // beige stucco, grey trim (#16, #17)
 
     // ---- North side of North St (faces south) ----
     {Street::NorthStNorth, -36.2f, -30.8f, 8.0f, 19.0f, HouseKind::Shotgun, 0xF3EFE4, "NS-1", 0},
